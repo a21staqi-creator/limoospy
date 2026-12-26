@@ -559,6 +559,10 @@ export default function App() {
 
   const handleUseAbility = useCallback(() => {
     if (!room || !match) return;
+    if (room.isRemote) {
+      notify('توانایی مأموران هنوز آنلاین نشده', 'این قابلیت فعلاً فقط در بازی محلی فعال است.', 'info');
+      return;
+    }
     const opProg = profile.operatives[profile.selectedOperativeId] ?? {
       id: profile.selectedOperativeId,
       level: 1,
@@ -1020,6 +1024,7 @@ export default function App() {
             match={match}
             players={room.players}
             onSubmitVote={handleSubmitVote}
+            allowSkip={!room.isRemote}
           />
         );
 
