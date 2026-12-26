@@ -27,6 +27,7 @@ COMMANDS="$(jq -n '[
  {command:"help",description:"راهنمای بازی"},
  {command:"rules",description:"قوانین بازی"},
  {command:"profile",description:"پروفایل مأمور"},
+ {command:"app",description:"باز کردن فضای اصلی LIMOO"},
  {command:"admin",description:"پنل مدیریت (فقط مالک)"}
 ]')"
 
