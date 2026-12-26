@@ -156,6 +156,8 @@ export interface ActiveMatch {
   userVotedTarget: string | null;
   result: MatchResult | null;
   abilityState?: import('../game/engine/types').MatchAbilityState;
+  remoteVoteCount?: number;
+  remoteGameStatus?: 'discussion' | 'voting' | 'spy_guess' | 'finished' | 'cancelled';
 }
 
 export interface Achievement {
