@@ -421,7 +421,7 @@ async function sendBotProfile(env, chatId, userId) {
   return botSend(env, chatId, body, { inline_keyboard: [
     [{ text: "✏️ تغییر نام نمایشی", callback_data: "profile:name" }],
     [{ text: "📊 آمار بازی", callback_data: "profile:stats" }],
-    [{ text: "🕹 پروفایل کامل و دستاوردها", web_app: { url: `${(env.MINI_APP_URL || "https://limoo-spy-game.pages.dev").replace(/\\/$/, "")}/?autostart=1` } }],
+    [{ text: "🕹 پروفایل کامل و دستاوردها", web_app: { url: `${(env.MINI_APP_URL || "https://limoo-spy-game.pages.dev").replace(/\\/$/, "")}/?autostart=1&screen=profile` } }],
     [{ text: "↩️ منوی اصلی", callback_data: "home" }],
   ] });
 }
@@ -652,7 +652,7 @@ async function handleTelegramBotUpdate(update, env) {
   if (["/start", "/play", "/menu"].includes(command)) {
     const account = await botGetAccount(env, userId);
     if (!account?.display_name) {
-      await botSend(env, message.chat.id, "🍋 <b>به LIMOO SPY خوش آمدی</b>\nبرای ساخت حساب واقعی، نام نمایشی دلخواهت را ثبت کن:\n<code>/name نام‌دلخواه</code>\n\nبعد از آن می‌توانی هم از همین ربات و هم از Mini App با یک حساب و یک اتاق بازی کنی.");
+      await botSend(env, message.chat.id, "🍋 <b>به LIMOO SPY خوش آمدی</b>\nبرای ساخت حساب، از دکمه «پروفایل من» در منوی پایین استفاده کن و گزینه «تغییر نام نمایشی» را بزن.\n\nبعد از آن می‌توانی هم از همین ربات و هم از Mini App با یک حساب و یک اتاق بازی کنی.");
     }
     await sendBotHome(env, message.chat.id, command === "/play", userId);
   } else if (command === "/admin") {
