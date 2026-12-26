@@ -76,7 +76,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
             {foundPlayers >= targetPlayers ? 'میز عملیات آماده شد' : 'در حال جستجوی مأموران...'}
           </h1>
           <p className="mt-1.5 text-sm text-[#8993A4]">
-            شبیه‌سازی صف همسان‌سازی در حالت آزمایشی (Demo)
+            اتصال به مأموران واقعی در صف آنلاین
           </p>
 
           {/* Animated SVG Radar */}
