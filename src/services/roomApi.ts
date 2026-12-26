@@ -133,3 +133,23 @@ export async function submitRemoteSpyGuess(code: string, guess: string): Promise
   const result = await requestRemote<{ ok: boolean; result: RemoteGameState['result'] }>(`/api/rooms/${encodeURIComponent(code)}/guess`, 'POST', { guess });
   return result.result;
 }
+
+export interface RemoteGameMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  text: string;
+  kind: 'chat' | 'question';
+  timestamp: number;
+}
+export async function getRemoteMessages(code: string): Promise<RemoteGameMessage[]> {
+  const result = await requestRemote<{ ok: boolean; messages: RemoteGameMessage[] }>(
+    `/api/rooms/${encodeURIComponent(code)}/messages`, 'GET'
+  );
+  return result.messages;
+}
+export async function sendRemoteMessage(code: string, text: string, kind: 'chat' | 'question'): Promise<void> {
+  await requestRemote<{ ok: boolean; message: RemoteGameMessage }>(
+    `/api/rooms/${encodeURIComponent(code)}/message`, 'POST', { text, kind }
+  );
+}
