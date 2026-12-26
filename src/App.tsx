@@ -33,8 +33,7 @@ import {
   DEMO_ANSWER_POOL,
   DEMO_BOT_NAMES,
   DEMO_CHAT_COMMENTS,
-  DEMO_JOINABLE_ROOMS,
-  getGameModeMeta,
+    getGameModeMeta,
 } from './game/wordBank';
 import {
   INITIAL_SETTINGS,
