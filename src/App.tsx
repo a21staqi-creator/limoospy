@@ -119,7 +119,7 @@ function mapRemoteRoom(remote: RemoteRoom, profile: UserProfile, fallback?: Room
     isPrivate: remote.isPrivate,
     maxPlayers: remote.maxPlayers,
     mode: remote.mode,
-    category: 'random',
+    category: (remote.category || 'random') as RoomSettings['category'],
     durationMinutes: 5,
     spyCount: clampSpyCount(remote.maxPlayers, 1),
     includeInspector: true,
@@ -127,7 +127,7 @@ function mapRemoteRoom(remote: RemoteRoom, profile: UserProfile, fallback?: Room
   };
   return {
     code: remote.code,
-    settings: { ...settings, maxPlayers: remote.maxPlayers, isPrivate: remote.isPrivate },
+    settings: { ...settings, maxPlayers: remote.maxPlayers, isPrivate: remote.isPrivate, category: (remote.category || settings.category) as RoomSettings['category'] },
     createdAt: new Date().toISOString(),
     phase: 'lobby',
     isRemote: true,
@@ -280,15 +280,15 @@ export default function App() {
         setScreen('profile');
         return;
       }
-      if (roomSettings.mode === 'duel') {
-        notify('حالت دوئل آنلاین هنوز آماده نیست', 'فعلاً ساخت اتاق آنلاین در حالت کلاسیک فعال است.', 'warning');
+      if (roomSettings.mode !== 'classic') {
+        notify('این حالت هنوز آنلاین نشده', 'فعلاً فقط اتاق کلاسیک آنلاین فعال است.', 'warning');
         return;
       }
       try {
         if (!getTelegramInitData()) throw new Error('اطلاعات ورود تلگرام در دسترس نیست؛ مینی‌اپ را دوباره باز کنید.');
         await registerTelegramGameAccount(profile.username);
-        const maxPlayers = Math.min(10, Math.max(3, roomSettings.maxPlayers));
-        const remote = await createRemoteRoom(maxPlayers, roomSettings.isPrivate);
+        const maxPlayers = Math.min(10, Math.max(4, roomSettings.maxPlayers));
+        const remote = await createRemoteRoom(maxPlayers, roomSettings.isPrivate, roomSettings.category);
         setRoom(mapRemoteRoom(remote, profile, { ...roomSettings, maxPlayers }));
         spyAudio.click();
         triggerHaptic('light');
