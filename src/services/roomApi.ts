@@ -77,3 +77,57 @@ async function requestRoomAction(path: string, body: unknown): Promise<{ ok: boo
   if (!response.ok || !result.ok) throw new Error(result.error || 'خروج از اتاق انجام نشد.');
   return { ok: true, left: Boolean(result.left) };
 }
+
+export interface RemoteGameState {
+  id: string;
+  status: 'discussion' | 'voting' | 'spy_guess' | 'finished' | 'cancelled';
+  category: string;
+  playerCount: number;
+  voteCount: number;
+  startedAt: number;
+  endedAt: number | null;
+  result: {
+    winningTeam: 'civilians' | 'spies';
+    reason: 'spy_caught' | 'wrong_accusation' | 'spy_guessed_word' | 'spy_failed_guess' | 'timeout' | 'tie';
+    secretWord: string;
+    category: string;
+    spyIds: string[];
+    eliminatedPlayerId: string | null;
+    guessedWord?: string | null;
+    completedAt: number;
+  } | null;
+}
+async function requestRemote<T>(path: string, method: 'GET' | 'POST', body?: unknown): Promise<T> {
+  const initData = getTelegramInitData();
+  if (!initData) throw new Error('ورود امن فقط از داخل مینی‌اپ تلگرام امکان‌پذیر است.');
+  const response = await fetch(`${API_BASE}${path}`, {
+    method,
+    headers: {
+      'X-Telegram-Init-Data': initData,
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const result = await response.json() as T & { error?: string };
+  if (!response.ok) throw new Error(result.error || 'درخواست بازی ناموفق بود.');
+  return result;
+}
+export async function startRemoteGame(code: string): Promise<void> {
+  const result = await requestRemote<{ ok: boolean; error?: string }>(`/api/rooms/${encodeURIComponent(code)}/start`, 'POST', {});
+  if (!result.ok) throw new Error(result.error || 'شروع مسابقه ناموفق بود.');
+}
+export async function getRemoteRole(code: string): Promise<{ role: 'spy' | 'civilian'; secretWord: string | null; category: string; categoryLabel: string }> {
+  const result = await requestRemote<{ ok: boolean; assignment: { role: 'spy' | 'civilian'; secretWord: string | null; category: string; categoryLabel: string } }>(`/api/rooms/${encodeURIComponent(code)}/role`, 'GET');
+  return result.assignment;
+}
+export async function getRemoteGame(code: string): Promise<RemoteGameState> {
+  const result = await requestRemote<{ ok: boolean; game: RemoteGameState }>(`/api/rooms/${encodeURIComponent(code)}/game`, 'GET');
+  return result.game;
+}
+export async function submitRemoteVote(code: string, targetId: string): Promise<{ resolved: boolean; nextPhase?: string; result?: RemoteGameState['result']; voteCount?: number; totalPlayers?: number }> {
+  return requestRemote(`/api/rooms/${encodeURIComponent(code)}/vote`, 'POST', { targetId });
+}
+export async function submitRemoteSpyGuess(code: string, guess: string): Promise<RemoteGameState['result']> {
+  const result = await requestRemote<{ ok: boolean; result: RemoteGameState['result'] }>(`/api/rooms/${encodeURIComponent(code)}/guess`, 'POST', { guess });
+  return result.result;
+}
