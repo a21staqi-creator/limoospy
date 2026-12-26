@@ -130,11 +130,12 @@ export default function App() {
 
   const [screen, setScreen] = useState<ScreenId>(initialScreen);
   const [profile, setProfile] = useState<UserProfile>(() => {
-    const loaded = loadUserProfile();
-    if (telegramInfo.userDisplayName && loaded.username === INITIAL_USER_PROFILE.username) {
-      return { ...loaded, username: telegramInfo.userDisplayName };
-    }
-    return loaded;
+    // Telegram's verified numeric user ID is the account key. Display names
+    // are intentionally chosen by the player in the profile screen.
+    const loaded = loadUserProfile(telegramInfo.telegramUserId);
+    return telegramInfo.telegramUserId
+      ? { ...loaded, id: telegramInfo.telegramUserId }
+      : loaded;
   });
   const [settings, setSettings] = useState<AppSettings>(() => loadAppSettings());
   const [selectedMode, setSelectedMode] = useState<GameModeId>('classic');
