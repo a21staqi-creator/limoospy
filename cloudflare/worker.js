@@ -61,7 +61,8 @@ function validMode(mode, maxPlayers) {
 export class RoomDurableObject extends DurableObject {
   async fetch(request) {
     const url = new URL(request.url);
-    const segments = url.pathname.split("/").filter(Boolean);\n    const code = (segments[0] || "").toUpperCase();
+    const segments = url.pathname.split("/").filter(Boolean);
+    const code = (segments[0] || "").toUpperCase();
     if (!code) return json({ error: "Room code is required." }, 400);
     if (request.method === "POST" && url.pathname.endsWith("/create")) {
       const body = await request.json().catch(() => null);
@@ -101,7 +102,7 @@ export class RoomDurableObject extends DurableObject {
       ).bind(code, actorId).first();
       if (member) return this.roomState(code, actorId);
       const count = await this.env.LIMOO_SPY_DB.prepare(
-        "SELECT COUNT(*) AS count FROM room_players WHERE room_id = ?"
+        "SELECT COUNT(*) AS count, COALESCE(MAX(seat), -1) + 1 AS next_seat FROM room_players WHERE room_id = ?"
       ).bind(code).first();
       if ((count?.count ?? 0) >= room.max_players) return json({ error: "Room is full." }, 409);
       const now = Math.floor(Date.now() / 1000);
