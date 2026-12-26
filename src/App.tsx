@@ -323,12 +323,23 @@ export default function App() {
 
   const handleStartMatchmaking = useCallback(
     (mode: GameModeId = 'classic', anonymous = false) => {
+      spyAudio.click();
+      if (telegramInfo.isTelegram) {
+        if (mode === 'duel') {
+          notify('حالت دوئل آنلاین در راه است', 'فعلاً بازی آنلاین کلاسیک با ۴ تا ۱۰ بازیکن در دسترس است.', 'info');
+          setSelectedMode('classic');
+        } else {
+          setSelectedMode('classic');
+        }
+        setMatchmakingAnon(anonymous || settings.anonymousByDefault);
+        setScreen('create_room');
+        return;
+      }
       setSelectedMode(mode);
       setMatchmakingAnon(anonymous || settings.anonymousByDefault);
-      spyAudio.click();
       setScreen('matchmaking');
     },
-    [settings.anonymousByDefault],
+    [telegramInfo.isTelegram, settings.anonymousByDefault, notify],
   );
 
   const handleMatchFound = useCallback(() => {
