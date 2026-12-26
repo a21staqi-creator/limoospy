@@ -583,8 +583,8 @@ async function handleTelegramBotUpdate(update, env) {
     }
     const pages = {
       rules: "<b>📜 قوانین LIMOO SPY</b>\n۱. هر بازیکن نقش محرمانه خودش را دریافت می‌کند.\n۲. شهروندها یک کلمه مشترک می‌بینند؛ جاسوس باید آن را کشف کند.\n۳. با پرسش و گفت‌وگو، به همدیگر شک کنید.\n۴. در رأی‌گیری، فرد مشکوک را انتخاب کنید.\n۵. اگر جاسوس شناسایی شد، فرصت حدس کلمه را دارد.",
-      help: "<b>🕵️ راهنمای عملیات</b>\nاز دکمه «ورود به بازی» استفاده کن. نام نمایشی دلخواهت را بساز، یک اتاق عمومی یا خصوصی ایجاد کن یا با کد وارد اتاق دوستانت شو.\n\nبرای شروع مسابقه، حداقل ۴ بازیکن باید آماده باشند.",
-      profile: "<b>👤 پروفایل مأمور</b>\nپروفایل، سطح، امتیازها و آمار بازی داخل مینی‌اپ نمایش داده می‌شود. ورود با شناسه عددی تلگرام انجام می‌شود و نام نمایشی را خودت انتخاب می‌کنی. هیچ رمز یک‌بارمصرف یا پیام ورود ارسال نمی‌شود.",
+      help: "<b>🕵️ راهنمای عملیات</b>\nمی‌توانی کاملاً داخل همین ربات بازی کنی یا Mini App را باز کنی؛ هر دو از یک حساب و یک اتاق استفاده می‌کنند.\n\n<code>/name نام</code> ثبت نام | <code>/create</code> ساخت اتاق | <code>/join CODE</code> ورود به اتاق | <code>/ready CODE</code> آمادگی | <code>/startgame CODE</code> شروع میزبان | <code>/role CODE</code> نقش محرمانه | <code>/vote CODE</code> رأی‌گیری | <code>/say CODE متن</code> گفت‌وگو | <code>/ask CODE متن</code> سؤال | <code>/guess CODE کلمه</code> حدس جاسوس.\n\nحداقل ۴ بازیکن واقعی لازم است.",
+      profile: "<b>👤 پروفایل مأمور</b>\nحساب بر اساس شناسه عددی تلگرام است و نام نمایشی را خودت انتخاب می‌کنی. آمار بازی در پایگاه داده مشترک ذخیره می‌شود و از ربات و Mini App قابل مشاهده است.",
     };
     if (data === "rules" || data === "help" || data === "profile") {
       await telegramApi(env, "sendMessage", {
@@ -654,7 +654,7 @@ async function handleTelegramBotUpdate(update, env) {
   } else if (command === "/help") {
     await telegramApi(env, "sendMessage", {
       chat_id: message.chat.id,
-      text: "<b>🕵️ راهنمای LIMOO SPY</b>\nبرای ورود به بازی، دکمه زیر را بزن. از داخل مینی‌اپ می‌توانی اتاق بسازی، با کد وارد شوی، نقش محرمانه بگیری و بازی کنی.",
+      text: "<b>🕵️ راهنمای LIMOO SPY</b>\nبازی هم از داخل همین ربات و هم از Mini App قابل انجام است. برای ساخت اتاق <code>/create</code>، ورود با کد <code>/join CODE</code> و دیدن همه فرمان‌ها <code>/help</code> را بزن.",
       parse_mode: "HTML",
       reply_markup: botHomeKeyboard(env.MINI_APP_URL || "https://limoo-spy-game.pages.dev", isBotOwner(env, userId)),
     });
@@ -668,7 +668,7 @@ async function handleTelegramBotUpdate(update, env) {
   } else if (command === "/profile") {
     await telegramApi(env, "sendMessage", {
       chat_id: message.chat.id,
-      text: "<b>👤 پروفایل مأمور</b>\nبرای مشاهده سطح، آمار، دستاوردها و نام نمایشی، وارد مینی‌اپ شو.",
+      text: `<b>👤 پروفایل مأمور</b>\nنام: <b>${escapeHtml((await botGetAccount(env, userId))?.display_name || "ثبت‌نشده")}</b>\nشناسه: <code>${userId}</code>\nبرای آمار کامل و دستاوردها از Mini App هم می‌توانی استفاده کنی.`,
       parse_mode: "HTML",
       reply_markup: botHomeKeyboard(env.MINI_APP_URL || "https://limoo-spy-game.pages.dev", isBotOwner(env, userId)),
     });
