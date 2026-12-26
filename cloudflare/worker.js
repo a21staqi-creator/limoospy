@@ -185,9 +185,9 @@ export class RoomDurableObject extends DurableObject {
     const m=await this.env.LIMOO_SPY_DB.prepare("SELECT 1 AS ok FROM room_players WHERE room_id=? AND telegram_id=?").bind(code,actorId).first();
     if(!m)return json({error:"شما عضو این اتاق نیستید."},403);
     const g=await this.currentGame(code);if(!g)return json({error:"هنوز مسابقه‌ای شروع نشده است."},404);
-    const n=await this.env.LIMOO_SPY_DB.prepare("SELECT (SELECT COUNT(*) FROM game_players WHERE game_id=?) AS players,(SELECT COUNT(*) FROM votes WHERE game_id=?) AS votes").bind(g.id,g.id).first();
+    const n=await this.env.LIMOO_SPY_DB.prepare("SELECT (SELECT COUNT(*) FROM game_players WHERE game_id=?) AS players,(SELECT COUNT(*) FROM votes WHERE game_id=?) AS votes,(SELECT has_voted FROM game_players WHERE game_id=? AND telegram_id=?) AS has_voted").bind(g.id,g.id,g.id,actorId).first();
     let result=null;if(g.status==="finished"&&g.result_json){try{result=JSON.parse(g.result_json)}catch{}}
-    return json({ok:true,game:{id:g.id,status:g.status,category:g.category,playerCount:n?.players||0,voteCount:n?.votes||0,startedAt:g.started_at,endedAt:g.ended_at,result}});
+    return json({ok:true,game:{id:g.id,status:g.status,category:g.category,playerCount:n?.players||0,voteCount:n?.votes||0,hasVoted:Boolean(n?.has_voted),startedAt:g.started_at,endedAt:g.ended_at,result}});
   }
   async privateRole(code,actorId){
     const g=await this.currentGame(code);if(!g)return json({error:"مسابقه‌ای فعال نیست."},404);
