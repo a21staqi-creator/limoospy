@@ -310,10 +310,122 @@ export class RoomDurableObject extends DurableObject {
   }
 }
 
+
+async function telegramApi(env, method, payload) {
+  if (!env.TELEGRAM_BOT_TOKEN) return null;
+  const response = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result?.ok) {
+    console.error("Telegram Bot API request failed", method, response.status);
+    return null;
+  }
+  return result.result;
+}
+
+function botHomeKeyboard(miniAppUrl) {
+  const playUrl = `${miniAppUrl.replace(/\/$/, "")}/?autostart=1`;
+  return {
+    inline_keyboard: [
+      [{ text: "🎮 ورود به بازی", web_app: { url: playUrl } }],
+      [
+        { text: "📜 قوانین بازی", callback_data: "rules" },
+        { text: "🕵️ راهنمای بازی", callback_data: "help" },
+      ],
+      [{ text: "👤 پروفایل من", callback_data: "profile" }],
+    ],
+  };
+}
+
+async function sendBotHome(env, chatId, compact = false) {
+  const miniAppUrl = env.MINI_APP_URL || "https://limoo-spy-game.pages.dev";
+  const text = compact
+    ? "<b>LIMOO SPY</b>\nپرونده آماده است. برای ورود به میز عملیات، بازی را باز کن."
+    : "<b>🍋 LIMOO SPY</b>\n<code>TRUST NO ONE.</code>\n\nبه اتاق عملیات خوش آمدی.\nاینجا هر بازیکن رازی دارد و یک نفر حقیقت را پنهان می‌کند.\n\n🎭 نقش محرمانه بگیر، سرنخ‌ها را بررسی کن و جاسوس را پیدا کن.\n\n<i>آماده‌ای وارد بازی شوی؟</i>";
+  return telegramApi(env, "sendMessage", {
+    chat_id: chatId,
+    text,
+    parse_mode: "HTML",
+    disable_web_page_preview: true,
+    reply_markup: botHomeKeyboard(miniAppUrl),
+  });
+}
+
+async function handleTelegramBotUpdate(update, env) {
+  if (update?.callback_query) {
+    const query = update.callback_query;
+    const chatId = query.message?.chat?.id;
+    await telegramApi(env, "answerCallbackQuery", { callback_query_id: query.id });
+    if (!chatId || query.message?.chat?.type !== "private") return;
+    const pages = {
+      rules: "<b>📜 قوانین LIMOO SPY</b>\n۱. هر بازیکن نقش محرمانه خودش را دریافت می‌کند.\n۲. شهروندها یک کلمه مشترک می‌بینند؛ جاسوس باید آن را کشف کند.\n۳. با پرسش و گفت‌وگو، به همدیگر شک کنید.\n۴. در رأی‌گیری، فرد مشکوک را انتخاب کنید.\n۵. اگر جاسوس شناسایی شد، فرصت حدس کلمه را دارد.",
+      help: "<b>🕵️ راهنمای عملیات</b>\nاز دکمه «ورود به بازی» استفاده کن. نام نمایشی دلخواهت را بساز، یک اتاق عمومی یا خصوصی ایجاد کن یا با کد وارد اتاق دوستانت شو.\n\nبرای شروع مسابقه، حداقل ۴ بازیکن باید آماده باشند.",
+      profile: "<b>👤 پروفایل مأمور</b>\nپروفایل، سطح، امتیازها و آمار بازی داخل مینی‌اپ نمایش داده می‌شود. ورود با شناسه عددی تلگرام انجام می‌شود و نام نمایشی را خودت انتخاب می‌کنی. هیچ رمز یک‌بارمصرف یا پیام ورود ارسال نمی‌شود.",
+    };
+    if (query.data === "rules" || query.data === "help" || query.data === "profile") {
+      await telegramApi(env, "sendMessage", {
+        chat_id: chatId, text: pages[query.data], parse_mode: "HTML",
+        reply_markup: { inline_keyboard: [[{ text: "🎮 ورود به بازی", web_app: { url: `${(env.MINI_APP_URL || "https://limoo-spy-game.pages.dev").replace(/\/$/, "")}/?autostart=1` } }], [{ text: "↩️ منوی اصلی", callback_data: "home" }]] },
+      });
+    } else if (query.data === "home") {
+      await sendBotHome(env, chatId);
+    }
+    return;
+  }
+
+  const message = update?.message;
+  if (!message || message.chat?.type !== "private" || message.from?.is_bot) return;
+  const text = typeof message.text === "string" ? message.text.trim() : "";
+  const command = text.split(/\s+/, 1)[0].split("@")[0].toLowerCase();
+  if (["/start", "/play", "/menu"].includes(command)) {
+    await sendBotHome(env, message.chat.id, command === "/play");
+  } else if (command === "/help") {
+    await telegramApi(env, "sendMessage", {
+      chat_id: message.chat.id,
+      text: "<b>🕵️ راهنمای LIMOO SPY</b>\nبرای ورود به بازی، دکمه زیر را بزن. از داخل مینی‌اپ می‌توانی اتاق بسازی، با کد وارد شوی، نقش محرمانه بگیری و بازی کنی.",
+      parse_mode: "HTML",
+      reply_markup: botHomeKeyboard(env.MINI_APP_URL || "https://limoo-spy-game.pages.dev"),
+    });
+  } else if (command === "/rules") {
+    await telegramApi(env, "sendMessage", {
+      chat_id: message.chat.id,
+      text: "<b>📜 قوانین کوتاه</b>\nحداقل ۴ نفر وارد اتاق می‌شوند. سرور نقش‌ها را مخفیانه تقسیم می‌کند. با گفت‌وگو و رأی‌گیری، جاسوس را پیدا کنید؛ اما اگر شناسایی شد، هنوز می‌تواند با حدس کلمه برنده شود.",
+      parse_mode: "HTML",
+      reply_markup: botHomeKeyboard(env.MINI_APP_URL || "https://limoo-spy-game.pages.dev"),
+    });
+  } else if (command === "/profile") {
+    await telegramApi(env, "sendMessage", {
+      chat_id: message.chat.id,
+      text: "<b>👤 پروفایل مأمور</b>\nبرای مشاهده سطح، آمار، دستاوردها و نام نمایشی، وارد مینی‌اپ شو.",
+      parse_mode: "HTML",
+      reply_markup: botHomeKeyboard(env.MINI_APP_URL || "https://limoo-spy-game.pages.dev"),
+    });
+  } else {
+    await telegramApi(env, "sendMessage", {
+      chat_id: message.chat.id,
+      text: "پیامت دریافت شد. برای ادامه عملیات از منوی LIMOO SPY استفاده کن.",
+      reply_markup: botHomeKeyboard(env.MINI_APP_URL || "https://limoo-spy-game.pages.dev"),
+    });
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+    if (url.pathname === "/telegram/webhook" && request.method === "POST") {
+      const expected = env.TELEGRAM_WEBHOOK_SECRET;
+      const supplied = request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "";
+      if (!expected || !safeEqual(expected, supplied)) return json({ ok: false }, 401);
+      const update = await request.json().catch(() => null);
+      if (!update) return json({ ok: false }, 400);
+      await handleTelegramBotUpdate(update, env);
+      return json({ ok: true });
+    }
+
     if (url.pathname === "/" || url.pathname === "/api") {
       return json({ name: "LIMOO SPY API", status: "online", version: "0.4.0", stage: "gameplay-beta" });
     }
