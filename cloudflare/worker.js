@@ -379,7 +379,7 @@ export default {
       const action = match[2] || "state";
       const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
       const target = action === "state" ? "state" : action;
-      const method = (action === "state" || action === "game" || action === "role") ? "GET" : "POST";
+      const method = (action === "state" || action === "game" || action === "role" || action === "messages") ? "GET" : "POST";
       const internal = new URL(`https://room.internal/${code}/${target}`);
       internal.searchParams.set("actorId", auth.identity.id);
       return stub.fetch(new Request(internal, {
