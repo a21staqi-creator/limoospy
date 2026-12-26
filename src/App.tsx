@@ -334,9 +334,8 @@ export default function App() {
         setScreen('create_room');
         return;
       }
-      setSelectedMode(mode);
-      setMatchmakingAnon(anonymous || settings.anonymousByDefault);
-      setScreen('matchmaking');
+      notify('ورود واقعی تلگرام لازم است', 'برای جلوگیری از بازیکنان ساختگی، مسابقه فقط با حساب تأییدشده تلگرام اجرا می‌شود. بازی را از داخل ربات باز کنید.', 'warning');
+      return;
     },
     [telegramInfo.isTelegram, settings.anonymousByDefault, notify],
   );
