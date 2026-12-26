@@ -26,12 +26,13 @@
 - `GET /api/rooms/:code/game`: returns phase, vote progress, and the final result only after completion.
 - `POST /api/rooms/:code/vote`: one private vote per player. When all players vote, the server resolves the accusation.
 - `POST /api/rooms/:code/guess`: only the spy can submit the secret-word guess after being identified.
-- D1 stores room membership, game roles, votes, match status and final results. A Durable Object is assigned per room.
+- `GET /api/rooms/:code/messages` and `POST /api/rooms/:code/message`: authenticated in-game chat and question feed.
+- D1 stores room membership, game roles, votes, messages, match status and final results. A Durable Object is assigned per room.
 
 ## Current release state
 
-Worker version `0.4.0` is deployed with Telegram authentication, persistent classic lobbies, server-side role assignment, private role retrieval, voting, spy guessing, result persistence, and XP/game counters.
+Worker version `0.4.0` is deployed with Telegram authentication, persistent classic lobbies, server-side role assignment, private role retrieval, synchronized chat/questions, voting, spy guessing, result persistence, and XP/game counters.
 
-The Mini App branch connects lobby creation/join/readiness, starts games, retrieves private roles, submits votes and spy guesses, and polls for final results.
+The Mini App branch connects lobby creation/join/readiness, starts games, retrieves private roles, sends and polls chat messages, submits votes and spy guesses, and polls for final results.
 
-This remains a development beta, not a public release. Synchronized live chat/questions, time-based round progression, full voice-group allocation and recovery, bot webhook/commands, public matchmaking, leaderboard sync, frontend hosting, and end-to-end testing remain unfinished. Online Duel and non-classic modes are disabled. The local demo game remains separate from online rooms.
+This remains a development beta, not a public release. Time-based round progression, full voice-group allocation and recovery, bot webhook/commands, public matchmaking, leaderboard sync, frontend hosting, and end-to-end testing remain unfinished. Online Duel and non-classic modes are disabled. The local demo game remains separate from online rooms.
