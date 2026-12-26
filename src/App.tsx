@@ -1093,8 +1093,8 @@ export default function App() {
                     wins: gamesWon,
                     losses: Math.max(0, gamesPlayed - gamesWon),
                   }));
+                  notify('حساب واقعی ثبت شد', 'شناسه تلگرام و آمار بازی از سرور دریافت شد.', 'success');
                 }).catch((error: unknown) => notify('ثبت حساب انجام نشد', error instanceof Error ? error.message : 'اتصال به سرور برقرار نشد.', 'warning'));
-                notify('نام مأمور ثبت شد', 'حساب شما به شناسه واقعی تلگرام متصل می‌شود.', 'success');
               } else {
                 notify('ذخیره شد', undefined, 'success');
               }
