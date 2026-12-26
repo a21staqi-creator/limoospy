@@ -411,6 +411,7 @@ async function sendBotProfile(env, chatId, userId) {
     [{ text: "✏️ تغییر نام مستعار", callback_data: "social:name" }],
     [{ text: "💬 پیدا کردن اتاق", callback_data: "social:discover" }],
     [{ text: "🔒 حریم خصوصی و قوانین", callback_data: "social:rules" }],
+    [{ text: "🚫 کاربران مسدودشده", callback_data: "social:blocked" }],
     [{ text: "↩️ منوی اصلی", callback_data: "home" }],
   ] });
 }
@@ -638,6 +639,17 @@ async function handleSocialCallback(env,chatId,userId,data) {
   if(action==="rules") return botSend(env,chatId,"<b>🔒 قوانین گفت‌وگوی LIMOO</b>\n۱. هویت واقعی، شماره، آیدی و لینک شخصی را منتشر نکن.\n۲. ارسال لینک، فایل، تصویر، صدا و اطلاعات تماس در اتاق‌ها غیرفعال است.\n۳. احترام و گفت‌وگوی سالم الزامی است.\n۴. پیام نامناسب را گزارش یا فرستنده را مسدود کن.\n۵. مدیران می‌توانند محتوای گزارش‌شده را بررسی و حذف کنند.\n\nنام مستعار به معنی تضمین امنیت کامل نیست؛ اطلاعات شخصی‌ات را به اشتراک نگذار.",{inline_keyboard:[[{text:"🪩 انتخاب اتاق",callback_data:"social:discover"}],[{text:"🏠 خانه",callback_data:"home"}]]});
   if(action==="help") return botSend(env,chatId,"<b>🆘 راهنمای LIMOO</b>\nبرای گفتگو، اتاق موضوعی انتخاب کن و پیام متنی‌ات را همین‌جا بفرست. کنترل خروج، بی‌صداکردن و گزارش همیشه در دسترس است.",{inline_keyboard:[[{text:"انتخاب اتاق",callback_data:"social:discover"}],[{text:"پروفایل",callback_data:"profile"}]]});
   if(action==="profile") return sendBotProfile(env,chatId,userId);
+  if(action==="privacy") return botSend(env,chatId,"<b>⚙️ مرکز حریم خصوصی</b>\nنام واقعی، آیدی و شماره تلفنت برای اعضای اتاق نمایش داده نمی‌شه. لینک و اطلاعات تماس هم در گفتگو فیلتر می‌شن.\n\nمی‌تونی اعلان‌ها رو بی‌صدا کنی، کاربران رو مسدود کنی یا پیام نامناسب رو گزارش بدی.",{inline_keyboard:[[{text:"🚫 کاربران مسدودشده",callback_data:"social:blocked"}],[{text:"📜 قوانین",callback_data:"social:rules"}],[{text:"↩️ خانه",callback_data:"home"}]]});
+  if(action==="blocked") {
+    const q=await env.LIMOO_SPY_DB.prepare("SELECT b.blocked_telegram_id,u.display_name FROM social_blocks b JOIN users u ON u.telegram_id=b.blocked_telegram_id WHERE b.blocker_telegram_id=? ORDER BY b.created_at DESC LIMIT 30").bind(String(userId)).all();
+    const rows=(q.results||[]).map(x=>[{text:"🔓 رفع مسدودی · "+x.display_name,callback_data:"social:unblock:"+x.blocked_telegram_id}]);
+    rows.push([{text:"↩️ حریم خصوصی",callback_data:"social:privacy"}]);
+    return botSend(env,chatId,"<b>🚫 کاربران مسدودشده</b>\n"+((q.results||[]).map(x=>"• "+escapeHtml(x.display_name)).join("\n")||"هنوز کاربری رو مسدود نکردی."),{inline_keyboard:rows});
+  }
+  if(action==="unblock") {
+    await env.LIMOO_SPY_DB.prepare("DELETE FROM social_blocks WHERE blocker_telegram_id=? AND blocked_telegram_id=?").bind(String(userId),String(parts[2]||"")).run();
+    return handleSocialCallback(env,chatId,userId,"social:blocked");
+  }
   if(action==="name") return botSend(env,chatId,"✍️ <b>نام مستعار LIMOO</b>\nنامی ۲ تا ۲۴ نویسه‌ای بفرست. نام واقعی تلگرامت نمایش داده نمی‌شه.",{force_reply:true,selective:true,input_field_placeholder:"نام مستعار جدید"});
   if(action==="mute") {
     const m=await env.LIMOO_SPY_DB.prepare("SELECT room_id,muted_until FROM social_memberships WHERE telegram_id=? AND status='active' ORDER BY joined_at DESC LIMIT 1").bind(String(userId)).first();
@@ -771,6 +783,7 @@ async function handleTelegramBotUpdate(update, env) {
 
   if (["/start","/menu","/home"].includes(command)) {
     await ensureBotUser(env,message.from);
+    await telegramApi(env,"setMyCommands",{commands:[{command:"start",description:"شروع و منوی اصلی"},{command:"rooms",description:"پیدا کردن اتاق گفتگو"},{command:"profile",description:"پروفایل و نام مستعار"},{command:"games",description:"ورود به بازی‌ها"},{command:"help",description:"راهنمای LIMOO"}]});
     return sendBotHome(env,message.chat.id,false,userId);
   }
   if (command === "/social" || command === "/rooms") return sendSocialRooms(env,message.chat.id,userId);
