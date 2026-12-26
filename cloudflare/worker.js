@@ -326,16 +326,14 @@ async function telegramApi(env, method, payload) {
   return result.result;
 }
 
-function botHomeKeyboard(miniAppUrl, isAdmin = false) {
-  const playUrl = `${miniAppUrl.replace(/\/$/, "")}/?autostart=1`;
+function botHomeKeyboard(isAdmin = false) {
   const rows = [
-    [{ text: "🎮 ورود به Mini App", web_app: { url: playUrl } }],
-    [{ text: "➕ ساخت اتاق از داخل ربات", callback_data: "game:create" }],
-    [
-      { text: "📜 قوانین بازی", callback_data: "rules" },
-      { text: "🕵️ راهنمای بازی", callback_data: "help" },
-    ],
+    [{ text: "🎮 بازی جاسوس", callback_data: "game:create" }],
     [{ text: "👤 پروفایل من", callback_data: "profile" }],
+    [
+      { text: "📜 قوانین", callback_data: "rules" },
+      { text: "❔ راهنما", callback_data: "help" },
+    ],
   ];
   if (isAdmin) rows.push([{ text: "🛡️ پنل مدیریت", callback_data: "admin:home" }]);
   return { inline_keyboard: rows };
@@ -346,14 +344,13 @@ function isBotOwner(env, userId) {
 }
 
 async function sendBotHome(env, chatId, compact = false, userId = "") {
-  const miniAppUrl = env.MINI_APP_URL || "https://limoo-spy-game.pages.dev";
   const owner = isBotOwner(env, userId);
   const text = compact
     ? "<b>LIMOO SPY</b>\nپرونده آماده است. برای ورود به میز عملیات، بازی را باز کن."
     : "<b>🍋 LIMOO SPY</b>\n<code>TRUST NO ONE.</code>\n\nبه اتاق عملیات خوش آمدی.\nاینجا هر بازیکن رازی دارد و یک نفر حقیقت را پنهان می‌کند.\n\n🎭 نقش محرمانه بگیر، سرنخ‌ها را بررسی کن و جاسوس را پیدا کن.\n\n<i>آماده‌ای وارد بازی شوی؟</i>";
   await telegramApi(env, "sendMessage", {
     chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true,
-    reply_markup: botHomeKeyboard(miniAppUrl, owner),
+    reply_markup: botHomeKeyboard(owner),
   });
   if (owner) {
     await telegramApi(env, "sendMessage", {
@@ -421,7 +418,6 @@ async function sendBotProfile(env, chatId, userId) {
   return botSend(env, chatId, body, { inline_keyboard: [
     [{ text: "✏️ تغییر نام نمایشی", callback_data: "profile:name" }],
     [{ text: "📊 آمار بازی", callback_data: "profile:stats" }],
-    [{ text: "🕹 پروفایل کامل و دستاوردها", web_app: { url: `${(env.MINI_APP_URL || "https://limoo-spy-game.pages.dev").replace(/\\/$/, "")}/?autostart=1&screen=profile` } }],
     [{ text: "↩️ منوی اصلی", callback_data: "home" }],
   ] });
 }
@@ -697,6 +693,9 @@ async function handleTelegramBotUpdate(update, env) {
       parse_mode: "HTML",
       reply_markup: botHomeKeyboard(env.MINI_APP_URL || "https://limoo-spy-game.pages.dev", isBotOwner(env, userId)),
     });
+  } else if (command === "/app") {
+    const appUrl = `${(env.MINI_APP_URL || "https://limoo-spy-game.pages.dev").replace(/\\/$/, "")}/?autostart=1`;
+    return botSend(env, message.chat.id, "<b>🍋 LIMOO | فضای اصلی</b>\nبرای باز کردن محیط کامل، دکمه زیر را بزن.", { inline_keyboard: [[{ text: "🚀 باز کردن فضای اصلی", web_app: { url: appUrl } }]] });
   } else if (command === "/profile") {
     return sendBotProfile(env, message.chat.id, userId);
   } else {
