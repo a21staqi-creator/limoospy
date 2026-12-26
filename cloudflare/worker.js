@@ -328,16 +328,19 @@ async function telegramApi(env, method, payload) {
 
 function botHomeKeyboard(isAdmin = false) {
   const rows = [
-    [{ text: "⚡ گفت‌وگوی سریع", callback_data: "social:quick", style: "primary" }],
-    [{ text: "👥 اتاق‌های گفتگو", callback_data: "social:discover", style: "success" }],
+    [{ text: "🍋 ورود به دنیای گفتگو", callback_data: "social:discover", style: "success" }],
+    [{ text: "⚡ ورود سریع به جمع", callback_data: "social:quick", style: "primary" }],
     [
-      { text: "👤 پروفایل من", callback_data: "profile" },
-      { text: "⚙️ تنظیمات", callback_data: "social:privacy" },
+      { text: "🪪 کارت من", callback_data: "profile" },
+      { text: "🧭 فضای لیمو", callback_data: "social:menu:community" },
     ],
-    [{ text: "🎮 بازی‌های لیمو", callback_data: "social:games" }],
-    [{ text: "🆘 راهنما و پشتیبانی", callback_data: "social:help" }],
+    [
+      { text: "🛡️ امنیت و حریم خصوصی", callback_data: "social:menu:safety" },
+      { text: "🎮 بازی‌ها", callback_data: "social:games" },
+    ],
+    [{ text: "💬 راهنما و ارتباط با ما", callback_data: "social:help" }],
   ];
-  if (isAdmin) rows.push([{ text: "🛡️ مدیریت LIMOO", callback_data: "admin:home", style: "danger" }]);
+  if (isAdmin) rows.push([{ text: "🛠️ اتاق کنترل مدیر", callback_data: "admin:home", style: "danger" }]);
   return { inline_keyboard: rows };
 }
 
@@ -347,11 +350,21 @@ function isBotOwner(env, userId) {
 
 async function sendBotHome(env, chatId, compact = false, userId = "") {
   const owner = isBotOwner(env, userId);
-  const text = compact
-    ? "<b>🍋 LIMOO</b>  <code>YOUR COMMUNITY</code>\n\n<b>کجا بریم؟</b> گفت‌وگوی سریع یا انتخاب یک اتاق موضوعی."
-    : "<b>🍋 LIMOO</b>\n<code>━━━━━━━━━━━━━━━━</code>\n<b>یه جمع تازه، یه گفت‌وگوی تازه!</b>\n\n⚡ <b>گفت‌وگوی سریع</b>\nورود سریع به یکی از جمع‌های فعال و موضوعی.\n\n👥 <b>اتاق‌های گفتگو</b>\nموضوعت رو انتخاب کن و وارد جمع شو.\n\n👤 <b>پروفایل و تنظیمات</b>\nآواتار، نام مستعار و حریم خصوصی دست خودته.\n\n<code>━━━━━━━━━━━━━━━━</code>\n<i>ناشناس در جمع؛ با احترام و امنیت.</i>";
-  await botSend(env, chatId, text, botHomeKeyboard(owner));
+  const account = userId ? await botGetAccount(env, userId).catch(() => null) : null;
+  const active = userId ? await socialCurrentRoom(env, userId).catch(() => null) : null;
+  const title = account?.display_name ? "سلام " + escapeHtml(account.display_name) + " 👋" : "به جمع لیمو خوش اومدی!";
+  const text = "<b>🍋 LIMOO SPY</b>  <code>COMMUNITY HUB</code>\n" +
+    "<code>━━━━━━━━━━━━━━━━━━</code>\n" +
+    "<b>" + title + "</b>\n\n" +
+    "اینجا می‌تونی وارد جمع‌های موضوعی بشی، با نام مستعار گفتگو کنی و بازی‌های لیمو رو تجربه کنی.\n\n" +
+    (active
+      ? "🟢 <b>وضعیت گفتگو:</b> عضو اتاق «" + escapeHtml(active.title) + "» هستی.\n"
+      : "⚪ <b>وضعیت گفتگو:</b> هنوز وارد اتاقی نشدی.\n") +
+    "\n<code>CHOOSE YOUR NEXT MOVE</code>\n" +
+    "<i>گفتگوی عمومی، احترام متقابل و حفظ حریم خصوصی.</i>";
+  return botSend(env, chatId, text, botHomeKeyboard(owner));
 }
+
 
 async function adminStats(env) {
   const db = env.LIMOO_SPY_DB;
@@ -401,15 +414,49 @@ async function botGetAccount(env, userId) {
 const PROFILE_AVATARS = { lemon:"🍋", fox:"🦊", cat:"🐱", bear:"🐻", panda:"🐼", robot:"🤖", star:"🌟", moon:"🌙", game:"🎮", ghost:"👻" };
 function avatarEmoji(key) { return PROFILE_AVATARS[key] || PROFILE_AVATARS.lemon; }
 async function sendBotProfile(env, chatId, userId) {
-  const a=await botGetAccount(env,userId);
-  const social=await env.LIMOO_SPY_DB.prepare("SELECT COUNT(*) AS n FROM social_memberships WHERE telegram_id=? AND status='active'").bind(String(userId)).first().catch(()=>({n:0}));
-  const body="<b>"+avatarEmoji(a?.avatar_key)+" پروفایل من</b>\n<code>LIMOO MEMBER CARD</code>\n\nنام نمایشی: <b>"+escapeHtml(a?.display_name||"لیمو")+"</b>\n"+(a?.bio?"📝 "+escapeHtml(a.bio)+"\n":"")+(a?.interests?"✨ "+escapeHtml(a.interests)+"\n":"")+"اتاق‌های فعال: <b>"+Number(social?.n||0)+"</b>\nتجربه بازی: <b>"+Number(a?.xp||0)+" XP</b> · "+Number(a?.games_played||0)+" بازی · "+Number(a?.games_won||0)+" برد\n\n<i>شهر و بازه سنی، اگر ثبت شوند، فقط در حساب خصوصی خودت می‌مانند.</i>";
-  return botSend(env,chatId,body,{inline_keyboard:[[{text:"✏️ ویرایش پروفایل",callback_data:"social:edit"}],[{text:"👀 پیش‌نمایش پروفایل عمومی",callback_data:"social:preview"}],[{text:"💬 پیدا کردن اتاق",callback_data:"social:discover"}],[{text:"🔒 حریم خصوصی",callback_data:"social:privacy"},{text:"🚫 مسدودشده‌ها",callback_data:"social:blocked"}],[{text:"↩️ منوی اصلی",callback_data:"home"}]]});
+  const a = await botGetAccount(env, userId);
+  const social = await env.LIMOO_SPY_DB.prepare("SELECT COUNT(*) AS n FROM social_memberships WHERE telegram_id=? AND status='active'").bind(String(userId)).first().catch(() => ({ n: 0 }));
+  const body = "<b>🪪 کارت عضویت من</b>\n<code>YOUR LIMOO IDENTITY</code>\n\n" +
+    "<b>" + avatarEmoji(a?.avatar_key) + " " + escapeHtml(a?.display_name || "لیمو") + "</b>\n" +
+    (a?.bio ? "📝 " + escapeHtml(a.bio) + "\n" : "📝 هنوز بیویی ثبت نکردی.\n") +
+    (a?.interests ? "✨ " + escapeHtml(a.interests) + "\n" : "") +
+    "\n<code>COMMUNITY ACTIVITY</code>\n" +
+    "👥 اتاق فعال: <b>" + Number(social?.n || 0) + "</b>\n" +
+    "⭐ امتیاز تجربه: <b>" + Number(a?.xp || 0) + " XP</b>\n" +
+    "🎮 بازی‌ها: <b>" + Number(a?.games_played || 0) + "</b> · 🏆 بردها: <b>" + Number(a?.games_won || 0) + "</b>\n\n" +
+    "<i>اطلاعات خصوصی مثل شماره، شناسه تلگرام، شهر و سن در کارت عمومی نمایش داده نمی‌شوند.</i>";
+  return botSend(env, chatId, body, { inline_keyboard: [
+    [{ text: "✏️ شخصی‌سازی کارت", callback_data: "social:edit", style: "primary" }],
+    [{ text: "👁️ پیش‌نمایش عمومی", callback_data: "social:preview" }],
+    [{ text: "🪩 پیدا کردن جمع", callback_data: "social:discover" }],
+    [{ text: "🔐 تنظیمات حریم خصوصی", callback_data: "social:privacy" }],
+    [{ text: "🏠 بازگشت به خانه", callback_data: "home" }],
+  ] });
 }
-async function sendProfileEditor(env,chatId,userId) {
-  const a=await botGetAccount(env,userId);
-  return botSend(env,chatId,"<b>✏️ ویرایش پروفایل</b>\n\n"+avatarEmoji(a?.avatar_key)+" نام: "+escapeHtml(a?.display_name||"لیمو")+"\n📝 بیو: "+(a?.bio?"تکمیل شده":"خالی")+"\n✨ علایق: "+(a?.interests?escapeHtml(a.interests):"انتخاب نشده")+"\n📍 شهر: "+(a?.city_private?"ثبت شده (خصوصی)":"ثبت نشده")+"\n🎂 بازه سنی: "+(a?.age_range_private?"ثبت شده (خصوصی)":"ثبت نشده")+"\n\n<i>شهر و بازه سنی فقط برای خودت ذخیره می‌شوند و در کارت عمومی نمایش داده نمی‌شوند.</i>",{inline_keyboard:[[{text:"🎭 انتخاب آواتار",callback_data:"social:avatar"}],[{text:"🪪 تغییر نام مستعار",callback_data:"social:name"}],[{text:"📝 نوشتن بیوگرافی",callback_data:"social:bio"},{text:"🧹 حذف بیو",callback_data:"social:clearfield:bio"}],[{text:"✨ ثبت علایق",callback_data:"social:interests"},{text:"🧹 حذف علایق",callback_data:"social:clearfield:interests"}],[{text:"📍 انتخاب شهر (خصوصی)",callback_data:"social:city"}],[{text:"🎂 انتخاب بازه سنی (خصوصی)",callback_data:"social:age"}],[{text:"↩️ بازگشت به پروفایل",callback_data:"profile"}]]});
+
+async function sendProfileEditor(env, chatId, userId) {
+  const a = await botGetAccount(env, userId);
+  const fields = [
+    ["🎭 آواتار", avatarEmoji(a?.avatar_key)],
+    ["🪪 نام مستعار", a?.display_name || "لیمو"],
+    ["📝 بیوگرافی", a?.bio ? "تکمیل شده" : "تکمیل نشده"],
+    ["✨ علایق", a?.interests ? "ثبت شده" : "ثبت نشده"],
+    ["📍 شهر خصوصی", a?.city_private ? "ثبت شده" : "ثبت نشده"],
+    ["🎂 بازه سنی خصوصی", a?.age_range_private ? "ثبت شده" : "ثبت نشده"],
+  ].map(([k,v]) => k + " · <b>" + escapeHtml(v) + "</b>").join("\n");
+  return botSend(env, chatId,
+    "<b>🧩 استودیوی پروفایل</b>\n<code>MAKE IT YOURS</code>\n\n" + fields +
+    "\n\n<i>فقط نام مستعار، آواتار، بیو و علایق در کارت عمومی اتاق نمایش داده می‌شوند. شهر و بازه سنی خصوصی می‌مانند.</i>",
+    { inline_keyboard: [
+      [{ text: "🎭 انتخاب آواتار", callback_data: "social:avatar" }, { text: "🪪 تغییر نام", callback_data: "social:name" }],
+      [{ text: "📝 ویرایش بیو", callback_data: "social:bio" }],
+      [{ text: "✨ ویرایش علایق", callback_data: "social:interests" }],
+      [{ text: "📍 شهر خصوصی", callback_data: "social:city" }, { text: "🎂 بازه سنی خصوصی", callback_data: "social:age" }],
+      [{ text: "🧹 پاک‌سازی بیو", callback_data: "social:clearfield:bio" }, { text: "🧹 پاک‌سازی علایق", callback_data: "social:clearfield:interests" }],
+      [{ text: "↩️ بازگشت به کارت من", callback_data: "profile" }],
+    ] });
 }
+
 async function sendPublicProfile(env,chatId,viewerId,messageId) {
   const msg=await env.LIMOO_SPY_DB.prepare("SELECT room_id,sender_telegram_id FROM social_messages WHERE id=? AND status='visible'").bind(messageId).first();
   if(!msg || String(msg.sender_telegram_id)===String(viewerId)) return botSend(env,chatId,"این پروفایل در دسترس نیست.");
@@ -832,6 +879,26 @@ async function handleSocialText(env, message, userId, text) {
 async function handleSocialCallback(env,chatId,userId,data) {
   const parts=data.split(":");
   const action=parts[1]||"";
+  if(action==="menu") {
+    const section=parts[2]||"";
+    const pages={
+      community:["<b>🧭 فضای لیمو</b>\n<code>DISCOVER • JOIN • TALK</code>\n\nجمع‌های موضوعی رو ببین، وارد گفتگوی عمومی شو و اعضای همون جمع رو بشناس.",[
+        [{text:"🪩 کشف اتاق‌ها",callback_data:"social:discover",style:"success"}],
+        [{text:"⚡ ورود سریع",callback_data:"social:quick",style:"primary"}],
+        [{text:"👥 اعضای اتاق من",callback_data:"social:members"}],
+        [{text:"🕘 تاریخچه گفتگو",callback_data:"social:history"}],
+        [{text:"🏠 خانه",callback_data:"home"}]]],
+      safety:["<b>🛡️ مرکز امنیت و حریم خصوصی</b>\n<code>YOUR SAFETY MATTERS</code>\n\nکنترل‌های امنیتی و حریم خصوصی همیشه در دسترس‌اند. اطلاعات تماس یا شناسه شخصی رو در جمع منتشر نکن.",[
+        [{text:"🔒 تنظیمات حریم خصوصی",callback_data:"social:privacy"}],
+        [{text:"🚫 فهرست مسدودشده‌ها",callback_data:"social:blocked"}],
+        [{text:"📜 قوانین گفتگو",callback_data:"social:rules"}],
+        [{text:"🆘 راهنمای امنیت",callback_data:"social:help"}],
+        [{text:"🏠 خانه",callback_data:"home"}]]]
+    };
+    const page=pages[section];
+    if(!page) return sendBotHome(env,chatId,false,userId);
+    return botSend(env,chatId,page[0],{inline_keyboard:page[1]});
+  }
   if(action==="quick") return socialQuickJoin(env,chatId,userId);
   if(action==="discover") return sendSocialRooms(env,chatId,userId);
   if(action==="join") return socialJoinRoom(env,chatId,userId,Number(parts[2]));
