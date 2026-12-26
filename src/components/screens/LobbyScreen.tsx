@@ -242,7 +242,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
           }`}
         >
           <Play className="h-5 w-5 fill-current" />
-          <span>{room.isRemote ? 'شروع بازی آنلاین در مرحله بعد فعال می‌شود' : 'شروع بازی'}</span>
+          <span>{room.isRemote ? (currentUser?.isHost ? 'شروع عملیات آنلاین' : 'در انتظار شروع میزبان') : 'شروع بازی'}</span>
         </button>
       </div>
     </div>
