@@ -413,6 +413,18 @@ async function botGetAccount(env, userId) {
   ).bind(String(userId)).first();
 }
 
+async function sendBotProfile(env, chatId, userId) {
+  const account = await botGetAccount(env, userId);
+  const stats = account ? await env.LIMOO_SPY_DB.prepare("SELECT games_played,games_won,xp FROM users WHERE telegram_id=?").bind(String(userId)).first() : null;
+  const played = Number(stats?.games_played || 0), won = Number(stats?.games_won || 0);
+  const body = `<b>👤 پروفایل مأمور</b>\n<code>LIMOO ID • VERIFIED</code>\n\nنام نمایشی: <b>${escapeHtml(account?.display_name || "انتخاب نشده")}</b>\nتجربه: <b>${Number(stats?.xp || 0)} XP</b>\nبازی‌ها: <b>${played}</b>  |  بردها: <b>${won}</b>\n\nاز منوی زیر برای مدیریت حساب استفاده کن.`;
+  return botSend(env, chatId, body, { inline_keyboard: [
+    [{ text: "✏️ تغییر نام نمایشی", callback_data: "profile:name" }],
+    [{ text: "📊 آمار بازی", callback_data: "profile:stats" }],
+    [{ text: "🕹 پروفایل کامل و دستاوردها", web_app: { url: `${(env.MINI_APP_URL || "https://limoo-spy-game.pages.dev").replace(/\\/$/, "")}/?autostart=1` } }],
+    [{ text: "↩️ منوی اصلی", callback_data: "home" }],
+  ] });
+}
 async function botSend(env, chatId, text, replyMarkup = undefined) {
   return telegramApi(env, "sendMessage", {
     chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true,
@@ -566,6 +578,18 @@ async function handleTelegramBotUpdate(update, env) {
         return handleBotGameAction(env, chatId, userId, action, code);
       }
     }
+    if (data === "profile") return sendBotProfile(env, chatId, userId);
+    if (data === "profile:name") {
+      return botSend(env, chatId, "✍️ نام نمایشی جدید\nنامی بین ۲ تا ۲۴ نویسه بفرست. این نام برای دیگر بازیکنان نمایش داده می‌شود؛ نام واقعی تلگرامت عمومی نمی‌شود.", {
+        force_reply: true, selective: true, input_field_placeholder: "نام دلخواهت را بنویس…"
+      });
+    }
+    if (data === "profile:stats") {
+      const account = await botGetAccount(env, userId);
+      const stats = account ? await env.LIMOO_SPY_DB.prepare("SELECT games_played,games_won,xp FROM users WHERE telegram_id=?").bind(String(userId)).first() : null;
+      const played = Number(stats?.games_played || 0), won = Number(stats?.games_won || 0);
+      return botSend(env, chatId, `<b>📊 گزارش عملکرد</b>\nنام: <b>${escapeHtml(account?.display_name || "ثبت‌نشده")}</b>\nکل بازی‌ها: <b>${played}</b>\nبرد: <b>${won}</b>\nباخت: <b>${Math.max(0, played-won)}</b>\nتجربه: <b>${Number(stats?.xp || 0)} XP</b>`, { inline_keyboard: [[{ text: "↩️ بازگشت به پروفایل", callback_data: "profile" }]] });
+    }
     if (data.startsWith("admin:")) {
       if (!isBotOwner(env, userId)) {
         await telegramApi(env, "answerCallbackQuery", { callback_query_id: query.id, text: "⛔ دسترسی غیرمجاز", show_alert: true });
@@ -603,6 +627,14 @@ async function handleTelegramBotUpdate(update, env) {
   const message = update?.message;
   if (!message || message.chat?.type !== "private" || message.from?.is_bot) return;
   const text = typeof message.text === "string" ? message.text.trim() : "";
+  if (message.reply_to_message?.text?.startsWith("✍️ نام نمایشی جدید")) {
+    const displayName = text.replace(/[\u0000-\u001F\u007F]/g, "").trim().slice(0, 24);
+    if (displayName.length < 2) return botSend(env, message.chat.id, "نام باید حداقل ۲ نویسه باشد. دوباره از دکمه تغییر نام استفاده کن.");
+    const now = Math.floor(Date.now() / 1000);
+    await env.LIMOO_SPY_DB.prepare("INSERT INTO users (telegram_id,username,first_name,display_name,created_at,updated_at) VALUES (?, ?, NULL, ?, ?, ?) ON CONFLICT(telegram_id) DO UPDATE SET username=excluded.username,display_name=excluded.display_name,updated_at=excluded.updated_at").bind(String(userId), message.from.username || null, displayName, now, now).run();
+    await botSend(env, message.chat.id, `<b>✅ نام نمایشی به‌روزرسانی شد</b>\nنام جدید: <b>${escapeHtml(displayName)}</b>`);
+    return sendBotProfile(env, message.chat.id, userId);
+  }
   const command = text.split(/\s+/, 1)[0].split("@")[0].toLowerCase();
   const userId = message.from.id;
   const args = text.split(/\s+/);
@@ -666,12 +698,7 @@ async function handleTelegramBotUpdate(update, env) {
       reply_markup: botHomeKeyboard(env.MINI_APP_URL || "https://limoo-spy-game.pages.dev", isBotOwner(env, userId)),
     });
   } else if (command === "/profile") {
-    await telegramApi(env, "sendMessage", {
-      chat_id: message.chat.id,
-      text: `<b>👤 پروفایل مأمور</b>\nنام: <b>${escapeHtml((await botGetAccount(env, userId))?.display_name || "ثبت‌نشده")}</b>\nشناسه: <code>${userId}</code>\nبرای آمار کامل و دستاوردها از Mini App هم می‌توانی استفاده کنی.`,
-      parse_mode: "HTML",
-      reply_markup: botHomeKeyboard(env.MINI_APP_URL || "https://limoo-spy-game.pages.dev", isBotOwner(env, userId)),
-    });
+    return sendBotProfile(env, message.chat.id, userId);
   } else {
     await telegramApi(env, "sendMessage", {
       chat_id: message.chat.id,
