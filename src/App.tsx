@@ -227,6 +227,26 @@ export default function App() {
     saveUserProfile(profile);
   }, [profile]);
 
+  // Refresh the profile from the authoritative Telegram-linked D1 account.
+  useEffect(() => {
+    if (!telegramInfo.isTelegram || !getTelegramInitData() || profile.username === INITIAL_USER_PROFILE.username) return;
+    let active = true;
+    void registerTelegramGameAccount(profile.username).then(({ account }) => {
+      if (!active) return;
+      const gamesPlayed = Number(account.games_played) || 0;
+      const gamesWon = Number(account.games_won) || 0;
+      setProfile((prev) => ({
+        ...prev,
+        id: account.telegram_id,
+        username: account.display_name,
+        xp: Number(account.xp) || 0,
+        wins: gamesWon,
+        losses: Math.max(0, gamesPlayed - gamesWon),
+      }));
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [telegramInfo.isTelegram, profile.id, profile.username]);
+
   useEffect(() => {
     saveAppSettings(settings);
     spyAudio.setEnabled(settings.soundEffects);
@@ -1081,10 +1101,11 @@ export default function App() {
             onUpdateProfile={(patch) => {
               setProfile((prev) => ({ ...prev, ...patch }));
               if (patch.username && telegramInfo.isTelegram) {
-                // Silent server-side registration: signed initData is verified by the Worker.
-                void registerTelegramGameAccount(patch.username).catch(() => undefined);
+                // The profile sync effect persists the chosen name and authoritative server stats.
+                notify('نام مأمور ثبت شد', 'حساب شما به شناسه واقعی تلگرام متصل شد.', 'success');
+              } else {
+                notify('ذخیره شد', undefined, 'success');
               }
-              notify('ذخیره شد', undefined, 'success');
             }}
           />
         );
