@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS social_rooms (
   title TEXT NOT NULL,
   description TEXT NOT NULL,
   is_active INTEGER NOT NULL DEFAULT 1,
-  max_members INTEGER NOT NULL DEFAULT 250,
+  max_members INTEGER NOT NULL DEFAULT 40,
   created_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS social_memberships (
