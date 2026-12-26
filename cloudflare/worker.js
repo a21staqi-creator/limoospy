@@ -763,10 +763,29 @@ export default {
       const method = (action === "state" || action === "game" || action === "role" || action === "messages") ? "GET" : "POST";
       const internal = new URL(`https://room.internal/${code}/${target}`);
       internal.searchParams.set("actorId", auth.identity.id);
-      return stub.fetch(new Request(internal, {
+      const response = await stub.fetch(new Request(internal, {
         method, headers: request.headers,
         body: method === "POST" ? await request.text() : undefined,
       }));
+      // Keep bot DMs synchronized when an action is initiated from the Mini App.
+      if (response.ok && ["start", "vote", "guess"].includes(action)) {
+        const payload = await response.clone().json().catch(() => null);
+        if (action === "start" && payload?.ok) {
+          const players = await env.LIMOO_SPY_DB.prepare(
+            "SELECT telegram_id, display_name FROM room_players JOIN users USING (telegram_id) WHERE room_id = ?"
+          ).bind(code).all();
+          await Promise.all((players.results || []).map((p) => botSendPrivateRole(env, code, p.telegram_id, p.display_name)));
+        }
+        if (action === "vote" && payload?.nextPhase === "spy_guess") {
+          const game = await env.LIMOO_SPY_DB.prepare("SELECT spy_telegram_id FROM games WHERE room_id = ? ORDER BY started_at DESC LIMIT 1").bind(code).first();
+          if (game?.spy_telegram_id) await botSend(env, game.spy_telegram_id, `🕵️ <b>شناسایی شدی!</b>\nبرای حدس نهایی بفرست: <code>/guess ${code} کلمه</code>`);
+        }
+        if ((action === "vote" || action === "guess") && payload?.result) {
+          const game = await env.LIMOO_SPY_DB.prepare("SELECT id FROM games WHERE room_id = ? ORDER BY started_at DESC LIMIT 1").bind(code).first();
+          if (game?.id) await botBroadcastResult(env, game.id, payload.result);
+        }
+      }
+      return response;
     }
     return json({ error: "Not found" }, 404);
   },
