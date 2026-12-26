@@ -13,9 +13,11 @@ printf "Cloudflare API Token (Workers Scripts: Edit): "
 read -rs CF_API_TOKEN
 printf "\nTelegram Bot Token: "
 read -rs BOT_TOKEN
+printf "\nOwner Telegram numeric ID: "
+read OWNER_TELEGRAM_ID
 printf "\n"
 
-if [[ -z "$CF_API_TOKEN" || -z "$BOT_TOKEN" ]]; then
+if [[ -z "$CF_API_TOKEN" || -z "$BOT_TOKEN" || ! "$OWNER_TELEGRAM_ID" =~ ^[0-9]+$ ]]; then
   echo "توکن خالی است؛ عملیات لغو شد."
   exit 1
 fi
@@ -30,6 +32,14 @@ CF_RESULT="$(curl -fsS -X PUT "https://api.cloudflare.com/client/v4/accounts/$AC
   --data "$SECRET_BODY")"
 echo "$CF_RESULT" | jq -e '.success == true' >/dev/null
 
+OWNER_SECRET_BODY="$(jq -n --arg name "OWNER_TELEGRAM_ID" --arg text "$OWNER_TELEGRAM_ID" '{name:$name,text:$text,type:"secret_text"}')"
+echo "در حال ثبت شناسه مالک به‌صورت Secret..."
+OWNER_RESULT="$(curl -fsS -X PUT "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/workers/scripts/$WORKER_NAME/secrets" \
+  -H "Authorization: Bearer $CF_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  --data "$OWNER_SECRET_BODY")"
+echo "$OWNER_RESULT" | jq -e '.success == true' >/dev/null
+
 echo "در حال اتصال وب‌هوک تلگرام..."
 WEBHOOK_BODY="$(jq -n --arg url "$WEBHOOK_URL" --arg secret "$WEBHOOK_SECRET" '{url:$url,secret_token:$secret,allowed_updates:["message","callback_query"],drop_pending_updates:true}')"
 curl -fsS -X POST "https://api.telegram.org/bot$BOT_TOKEN/setWebhook" \
@@ -41,7 +51,8 @@ COMMANDS="$(jq -n '[
  {command:"play",description:"شروع بازی"},
  {command:"help",description:"راهنمای بازی"},
  {command:"rules",description:"قوانین بازی"},
- {command:"profile",description:"پروفایل مأمور"}
+ {command:"profile",description:"پروفایل مأمور"},
+ {command:"admin",description:"پنل مدیریت (فقط مالک)"}
 ]')"
 curl -fsS -X POST "https://api.telegram.org/bot$BOT_TOKEN/setMyCommands" \
   -H "Content-Type: application/json" --data "$(jq -n --argjson commands "$COMMANDS" '{commands:$commands}')" | jq -e '.ok == true' >/dev/null
@@ -61,7 +72,7 @@ MENU_BODY="$(jq -n --arg url "$MINI_APP_URL" '{menu_button:{type:"web_app",text:
 curl -fsS -X POST "https://api.telegram.org/bot$BOT_TOKEN/setChatMenuButton" \
   -H "Content-Type: application/json" --data "$MENU_BODY" | jq -e '.ok == true' >/dev/null
 
-unset CF_API_TOKEN BOT_TOKEN WEBHOOK_SECRET SECRET_BODY WEBHOOK_BODY COMMANDS MENU_BODY CF_RESULT
+unset CF_API_TOKEN BOT_TOKEN OWNER_TELEGRAM_ID WEBHOOK_SECRET SECRET_BODY OWNER_SECRET_BODY OWNER_RESULT WEBHOOK_BODY COMMANDS MENU_BODY CF_RESULT
 echo
 echo "اتصال ربات انجام شد."
 echo "Webhook: $WEBHOOK_URL"
