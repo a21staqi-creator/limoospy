@@ -50,6 +50,7 @@ export function getTelegramContext(): TelegramContextInfo {
   if (!tg) {
     return {
       isTelegram: false,
+      telegramUserId: null,
       platform: 'web',
       colorScheme: 'dark',
       safeTop: 0,
