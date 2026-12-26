@@ -329,7 +329,8 @@ async function telegramApi(env, method, payload) {
 function botHomeKeyboard(miniAppUrl, isAdmin = false) {
   const playUrl = `${miniAppUrl.replace(/\/$/, "")}/?autostart=1`;
   const rows = [
-    [{ text: "🎮 ورود به بازی", web_app: { url: playUrl } }],
+    [{ text: "🎮 ورود به Mini App", web_app: { url: playUrl } }],
+    [{ text: "➕ ساخت اتاق از داخل ربات", callback_data: "game:create" }],
     [
       { text: "📜 قوانین بازی", callback_data: "rules" },
       { text: "🕵️ راهنمای بازی", callback_data: "help" },
@@ -554,6 +555,17 @@ async function handleTelegramBotUpdate(update, env) {
     await telegramApi(env, "answerCallbackQuery", { callback_query_id: query.id });
     if (!chatId || query.message?.chat?.type !== "private") return;
     const data = String(query.data || "");
+    if (data.startsWith("game:")) {
+      const parts = data.split(":");
+      const action = parts[1] || "";
+      const code = parts[2] || "";
+      const extra = parts[3] || "";
+      if (action === "create") return handleBotGameAction(env, chatId, userId, "create", "");
+      if (action === "vote") return handleBotGameAction(env, chatId, userId, "cast", code, extra);
+      if (["ready","status","begin","role","vote"].includes(action)) {
+        return handleBotGameAction(env, chatId, userId, action, code);
+      }
+    }
     if (data.startsWith("admin:")) {
       if (!isBotOwner(env, userId)) {
         await telegramApi(env, "answerCallbackQuery", { callback_query_id: query.id, text: "⛔ دسترسی غیرمجاز", show_alert: true });
@@ -593,7 +605,23 @@ async function handleTelegramBotUpdate(update, env) {
   const text = typeof message.text === "string" ? message.text.trim() : "";
   const command = text.split(/\s+/, 1)[0].split("@")[0].toLowerCase();
   const userId = message.from.id;
+  const args = text.split(/\\s+/);
+  const arg1 = args[1] || "";
+  const rest = args.slice(2).join(" ").trim();
+  if (command === "/name") {
+    const displayName = args.slice(1).join(" ").replace(/[\\u0000-\\u001F\\u007F]/g, "").trim().slice(0, 24);
+    if (displayName.length < 2) return botSend(env, message.chat.id, "نام نمایشی باید بین ۲ تا ۲۴ نویسه باشد.\nنمونه: <code>/name مأمور لیمو</code>");
+    const now = Math.floor(Date.now() / 1000);
+    await env.LIMOO_SPY_DB.prepare(
+      "INSERT INTO users (telegram_id, username, first_name, display_name, created_at, updated_at) VALUES (?, ?, NULL, ?, ?, ?) ON CONFLICT(telegram_id) DO UPDATE SET username=excluded.username, display_name=excluded.display_name, updated_at=excluded.updated_at"
+    ).bind(String(userId), message.from.username || null, displayName, now, now).run();
+    return botSend(env, message.chat.id, `<b>✅ حساب واقعی فعال شد</b>\nنام مأمور: <b>${escapeHtml(displayName)}</b>\nشناسه تلگرام به حساب بازی متصل شد. حالا می‌توانی از <code>/create</code> یا <code>/join CODE</code> استفاده کنی.`);
+  }
   if (["/start", "/play", "/menu"].includes(command)) {
+    const account = await botGetAccount(env, userId);
+    if (!account?.display_name) {
+      await botSend(env, message.chat.id, "🍋 <b>به LIMOO SPY خوش آمدی</b>\nبرای ساخت حساب واقعی، نام نمایشی دلخواهت را ثبت کن:\n<code>/name نام‌دلخواه</code>\n\nبعد از آن می‌توانی هم از همین ربات و هم از Mini App با یک حساب و یک اتاق بازی کنی.");
+    }
     await sendBotHome(env, message.chat.id, command === "/play", userId);
   } else if (command === "/admin") {
     if (!isBotOwner(env, userId)) {
@@ -601,6 +629,28 @@ async function handleTelegramBotUpdate(update, env) {
       return;
     }
     await sendAdminPanel(env, message.chat.id);
+  } else if (command === "/create") {
+    await handleBotGameAction(env, message.chat.id, userId, "create", "");
+  } else if (command === "/join") {
+    await handleBotGameAction(env, message.chat.id, userId, "join", arg1);
+  } else if (command === "/ready") {
+    await handleBotGameAction(env, message.chat.id, userId, "ready", arg1);
+  } else if (command === "/startgame") {
+    await handleBotGameAction(env, message.chat.id, userId, "begin", arg1);
+  } else if (command === "/status") {
+    await handleBotGameAction(env, message.chat.id, userId, "status", arg1);
+  } else if (command === "/role") {
+    await handleBotGameAction(env, message.chat.id, userId, "role", arg1);
+  } else if (command === "/vote") {
+    await handleBotGameAction(env, message.chat.id, userId, "vote", arg1);
+  } else if (command === "/guess") {
+    await handleBotGameAction(env, message.chat.id, userId, "guess", arg1, rest);
+  } else if (command === "/say") {
+    await handleBotGameAction(env, message.chat.id, userId, "say", arg1, rest);
+  } else if (command === "/ask") {
+    await handleBotGameAction(env, message.chat.id, userId, "ask", arg1, rest);
+  } else if (command === "/chat") {
+    await handleBotGameAction(env, message.chat.id, userId, "chat", arg1);
   } else if (command === "/help") {
     await telegramApi(env, "sendMessage", {
       chat_id: message.chat.id,
