@@ -11,6 +11,7 @@ import type {
   RoomState,
   ScreenId,
   ToastItem,
+  TelegramContextInfo,
   UserProfile,
 } from './types/game';
 import {
@@ -195,7 +196,7 @@ function nowTimeFa(): string {
 }
 
 export default function App() {
-  const telegramInfo = useMemo(() => getTelegramContext(), []);
+  const [telegramInfo, setTelegramInfo] = useState<TelegramContextInfo>(() => getTelegramContext());
 
   const initialScreen = useMemo<ScreenId>(() => {
     if (typeof window !== 'undefined') {
@@ -222,6 +223,32 @@ export default function App() {
   const [match, setMatch] = useState<ActiveMatch | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const remoteResultApplied = useRef<string | null>(null);
+
+  // Telegram can inject its WebApp bridge after React starts. Retry briefly
+  // rather than freezing an unauthenticated first render for the whole session.
+  useEffect(() => {
+    let stopped = false;
+    let interval: number | undefined;
+    const refreshTelegramContext = () => {
+      const next = getTelegramContext();
+      if (next.isTelegram && next.telegramUserId && getTelegramInitData()) {
+        setTelegramInfo(next);
+        stopped = true;
+        if (interval !== undefined) window.clearInterval(interval);
+      }
+    };
+    refreshTelegramContext();
+    interval = window.setInterval(() => { if (!stopped) refreshTelegramContext(); }, 250);
+    const timeout = window.setTimeout(() => {
+      stopped = true;
+      if (interval !== undefined) window.clearInterval(interval);
+    }, 12000);
+    return () => {
+      stopped = true;
+      if (interval !== undefined) window.clearInterval(interval);
+      window.clearTimeout(timeout);
+    };
+  }, []);
 
   useEffect(() => {
     saveUserProfile(profile);
