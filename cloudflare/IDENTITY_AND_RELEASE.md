@@ -19,8 +19,10 @@
 ## Telegram bot experience
 
 - `POST /telegram/webhook`: private-chat commands, callback buttons, Persian help/rules/profile replies, and a Mini App launch button.
-- `/start`, `/play`, `/help`, `/rules`, and `/profile` are handled by the Worker.
-- The bot menu button opens the Mini App. The Telegram chat itself uses Telegram's native message/keyboard UI; the glass interface lives inside the Mini App.
+- Commands: `/start`, `/play`, `/name`, `/create`, `/join CODE`, `/ready CODE`, `/startgame CODE`, `/status CODE`, `/role CODE`, `/vote CODE`, `/guess CODE WORD`, `/say CODE TEXT`, `/ask CODE TEXT`, `/chat CODE`, `/help`, `/rules`, and `/profile`.
+- Native bot gameplay is supported in private chat using Telegram commands and inline keyboards. Players can register a chosen display name, create/join rooms, ready up, start games, receive private roles, chat/ask questions, vote, and submit the spy's final guess without opening the Mini App.
+- The Mini App is a separate graphical client for the same game engine and D1 records. Starting a game from either surface sends private role DMs through the bot; votes, messages, and results use the same persistent room/game records.
+- The bot's native Telegram interface uses Telegram message/keyboard styling; glass visuals and animations are provided by the Mini App. The menu button continues to launch the Mini App.
 - Configure `TELEGRAM_WEBHOOK_SECRET` as a Worker secret and register the webhook with Telegram using `scripts/setup-telegram-bot.sh`.
 
 ## Implemented API
