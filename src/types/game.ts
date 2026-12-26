@@ -64,6 +64,7 @@ export interface RoomState {
   players: Player[];
   createdAt: string;
   phase: 'lobby' | 'role_reveal' | 'gameplay' | 'voting' | 'results';
+  isRemote?: boolean;
 }
 
 export interface QuestionTurn {
