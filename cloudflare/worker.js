@@ -683,9 +683,68 @@ async function socialJoinRoom(env, chatId, userId, roomId) {
     (transcript || "هنوز گفت‌وگویی شروع نشده؛ اولین پیام رو بفرست.") +
     "\n\n<i>پیام متنی‌ات رو همین‌جا بفرست؛ پیام برای اعضای فعال همین اتاق نمایش داده می‌شه.</i>",
     { inline_keyboard: [
-      [{ text: "🕘 تاریخچه", callback_data: "social:history" }, { text: "🔕 اعلان‌ها", callback_data: "social:mute" }],
+      [{ text: "👥 اعضای اتاق", callback_data: "social:members" }, { text: "🕘 تاریخچه", callback_data: "social:history" }],
+      [{ text: "🔕 اعلان‌ها", callback_data: "social:mute" }],
       [{ text: "🚪 خروج از اتاق", callback_data: "social:leave", style: "danger" }],
       [{ text: "🪩 اتاق‌های دیگر", callback_data: "social:discover" }, { text: "📜 قوانین", callback_data: "social:rules" }],
+    ] });
+}
+
+
+async function sendSocialMembers(env, chatId, userId) {
+  const active = await socialCurrentRoom(env, userId);
+  if (!active) return botSend(env, chatId, "برای دیدن اعضا اول وارد یک اتاق شو.", {
+    inline_keyboard: [[{ text: "🪩 انتخاب اتاق", callback_data: "social:discover" }]],
+  });
+  const result = await env.LIMOO_SPY_DB.prepare(
+    "SELECT u.telegram_id,u.display_name,u.avatar_key,u.bio,u.interests FROM social_memberships m JOIN users u ON u.telegram_id=m.telegram_id WHERE m.room_id=? AND m.status='active' ORDER BY m.joined_at ASC LIMIT 25"
+  ).bind(active.room_id).all();
+  const members = result.results || [];
+  const visible = [];
+  for (const member of members) {
+    if (String(member.telegram_id) === String(userId)) continue;
+    const blocked = await env.LIMOO_SPY_DB.prepare(
+      "SELECT 1 AS ok FROM social_blocks WHERE (blocker_telegram_id=? AND blocked_telegram_id=?) OR (blocker_telegram_id=? AND blocked_telegram_id=?)"
+    ).bind(String(userId), String(member.telegram_id), String(member.telegram_id), String(userId)).first();
+    if (!blocked) visible.push(member);
+  }
+  const rows = visible.map((member) => [{
+    text: avatarEmoji(member.avatar_key) + " " + String(member.display_name || "عضو لیمو").slice(0, 24),
+    callback_data: "social:memberid:" + String(member.telegram_id),
+  }]);
+  rows.push([{ text: "↩️ بازگشت به گفتگو", callback_data: "social:current" }]);
+  return botSend(env, chatId,
+    "<b>👥 اعضای اتاق · " + escapeHtml(active.title) + "</b>\n" +
+    "<code>COMMUNITY MEMBERS</code>\n\n" +
+    "اعضای قابل‌نمایش این جمع: <b>" + visible.length + "</b>\n" +
+    "برای دیدن کارت عمومی، نام مستعار یک عضو رو انتخاب کن.\n\n" +
+    "<i>شناسه تلگرام، شماره تماس، شهر و سن نمایش داده نمی‌شن؛ امکان پیام خصوصی از این فهرست وجود نداره.</i>",
+    { inline_keyboard: rows });
+}
+
+async function sendRoomMemberProfile(env, chatId, viewerId, targetId) {
+  if (!/^\\d{1,20}$/.test(String(targetId)) || String(targetId) === String(viewerId))
+    return botSend(env, chatId, "این پروفایل در دسترس نیست.");
+  const viewerRoom = await socialCurrentRoom(env, viewerId);
+  if (!viewerRoom) return botSend(env, chatId, "برای دیدن پروفایل اعضا باید عضو همان اتاق باشی.");
+  const target = await env.LIMOO_SPY_DB.prepare(
+    "SELECT u.display_name,u.avatar_key,u.bio,u.interests FROM social_memberships m JOIN users u ON u.telegram_id=m.telegram_id WHERE m.room_id=? AND m.telegram_id=? AND m.status='active'"
+  ).bind(viewerRoom.room_id, String(targetId)).first();
+  if (!target) return botSend(env, chatId, "این عضو دیگر در اتاق حضور نداره.");
+  const blocked = await env.LIMOO_SPY_DB.prepare(
+    "SELECT 1 AS ok FROM social_blocks WHERE (blocker_telegram_id=? AND blocked_telegram_id=?) OR (blocker_telegram_id=? AND blocked_telegram_id=?)"
+  ).bind(String(viewerId), String(targetId), String(targetId), String(viewerId)).first();
+  if (blocked) return botSend(env, chatId, "این پروفایل در دسترس نیست.");
+  return botSend(env, chatId,
+    "<b>" + avatarEmoji(target.avatar_key) + " " + escapeHtml(target.display_name || "عضو لیمو") + "</b>\n" +
+    "<code>LIMOO COMMUNITY PROFILE</code>\n\n" +
+    (target.bio ? "📝 " + escapeHtml(target.bio) + "\n" : "") +
+    (target.interests ? "✨ " + escapeHtml(target.interests) + "\n" : "") +
+    "\n<i>این کارت فقط در اتاق مشترک قابل مشاهده است. اطلاعات تماس، شناسه، شهر و سن نمایش داده نمی‌شوند.</i>",
+    { inline_keyboard: [
+      [{ text: "🚩 گزارش عضو", callback_data: "social:reportmemberid:" + String(targetId), style: "danger" }],
+      [{ text: "⛔ مسدودکردن", callback_data: "social:block:" + String(targetId), style: "danger" }],
+      [{ text: "👥 بازگشت به اعضا", callback_data: "social:members" }],
     ] });
 }
 
@@ -785,6 +844,16 @@ async function handleSocialCallback(env,chatId,userId,data) {
   if(action==="edit") return sendProfileEditor(env,chatId,userId);
   if(action==="preview") { const a=await botGetAccount(env,userId); return botSend(env,chatId,"<b>"+avatarEmoji(a?.avatar_key)+" "+escapeHtml(a?.display_name||"لیمو")+"</b>\n"+(a?.bio?escapeHtml(a.bio)+"\n":"")+(a?.interests?"✨ "+escapeHtml(a.interests)+"\n":"")+"<i>این اطلاعات برای اعضای اتاق قابل مشاهده است؛ شهر و بازه سنی خصوصی هستند.</i>",{inline_keyboard:[[{text:"✏️ ویرایش",callback_data:"social:edit"}],[{text:"↩️ پروفایل من",callback_data:"profile"}]]}); }
   if(action==="member") return sendPublicProfile(env,chatId,userId,parts[2]||"");
+  if(action==="members") return sendSocialMembers(env,chatId,userId);
+  if(action==="memberid") return sendRoomMemberProfile(env,chatId,userId,parts[2]||"");
+  if(action==="reportmemberid") {
+    const room=await socialCurrentRoom(env,userId), target=String(parts[2]||"");
+    if(!room || !/^\\d{1,20}$/.test(target) || target===String(userId)) return botSend(env,chatId,"این عضو قابل گزارش نیست.");
+    const msg=await env.LIMOO_SPY_DB.prepare("SELECT id FROM social_messages WHERE room_id=? AND sender_telegram_id=? AND status='visible' ORDER BY created_at DESC LIMIT 1").bind(room.room_id,target).first();
+    if(!msg) return botSend(env,chatId,"پیام قابل گزارشی از این عضو در اتاق پیدا نشد.");
+    await env.LIMOO_SPY_DB.prepare("INSERT INTO social_reports(id,reporter_telegram_id,reported_telegram_id,message_id,reason,status,created_at) VALUES (?,?,?,?,?,'pending',?)").bind(crypto.randomUUID(),String(userId),target,msg.id,"profile_report",Math.floor(Date.now()/1000)).run();
+    return botSend(env,chatId,"گزارش عضو برای بررسی مدیران ثبت شد.");
+  }
   if(action==="avatar") return botSend(env,chatId,"<b>🎭 آواتار خودت رو انتخاب کن</b>",{inline_keyboard:[[{text:"🍋 لیمو",callback_data:"social:setavatar:lemon"},{text:"🦊 روباه",callback_data:"social:setavatar:fox"},{text:"🐱 گربه",callback_data:"social:setavatar:cat"}],[{text:"🐻 خرس",callback_data:"social:setavatar:bear"},{text:"🐼 پاندا",callback_data:"social:setavatar:panda"},{text:"🤖 ربات",callback_data:"social:setavatar:robot"}],[{text:"🌟 ستاره",callback_data:"social:setavatar:star"},{text:"🌙 ماه",callback_data:"social:setavatar:moon"},{text:"🎮 گیمر",callback_data:"social:setavatar:game"}],[{text:"👻 روح",callback_data:"social:setavatar:ghost"}],[{text:"↩️ بازگشت",callback_data:"social:edit"}]]});
   if(action==="setavatar") { const key=parts[2]||"lemon"; if(!Object.prototype.hasOwnProperty.call(PROFILE_AVATARS,key)) return botSend(env,chatId,"این آواتار معتبر نیست."); await env.LIMOO_SPY_DB.prepare("UPDATE users SET avatar_key=?,updated_at=? WHERE telegram_id=?").bind(key,Math.floor(Date.now()/1000),String(userId)).run(); return sendProfileEditor(env,chatId,userId); }
   if(action==="bio" || action==="interests") { const p={bio:"✍️ بیوگرافی LIMOO\nیک معرفی کوتاه تا ۱۶۰ نویسه بفرست؛ لینک و اطلاعات تماس مجاز نیست.",interests:"✍️ علایق LIMOO\nعلایقت رو با ویرگول جدا کن؛ حداکثر ۵ مورد."}; return botSend(env,chatId,p[action],{force_reply:true,selective:true,input_field_placeholder:"پاسخت رو بنویس…"}); }
