@@ -102,6 +102,11 @@ export class RoomDurableObject extends DurableObject {
     const actorId = url.searchParams.get("actorId") || "";
     if (!actorId) return json({ error: "Authenticated player is required." }, 401);
 
+    if (request.method === "GET" && url.pathname.endsWith("/messages")) return this.listMessages(code, actorId, url.searchParams.get("after"));
+    if (request.method === "POST" && url.pathname.endsWith("/message")) {
+      const body = await request.json().catch(() => null);
+      return this.sendMessage(code, actorId, body);
+    }
     if (request.method === "POST" && url.pathname.endsWith("/start")) return this.startGame(code, actorId);
     if (request.method === "GET" && url.pathname.endsWith("/game")) return this.gameState(code, actorId);
     if (request.method === "GET" && url.pathname.endsWith("/role")) return this.privateRole(code, actorId);
@@ -248,6 +253,36 @@ export class RoomDurableObject extends DurableObject {
     return json({ok:true,resolved:true,result});
   }
 
+
+  async listMessages(code,actorId,afterValue) {
+    const game=await this.currentGame(code);
+    if(!game)return json({error:"مسابقه‌ای فعال نیست."},404);
+    const member=await this.env.LIMOO_SPY_DB.prepare("SELECT 1 AS ok FROM game_players WHERE game_id=? AND telegram_id=?").bind(game.id,actorId).first();
+    if(!member)return json({error:"شما عضو این مسابقه نیستید."},403);
+    const after=Math.max(0,Number(afterValue)||0);
+    const rows=await this.env.LIMOO_SPY_DB.prepare(
+      "SELECT m.id,m.sender_telegram_id,m.text,m.kind,m.created_at,u.display_name FROM game_messages m JOIN users u ON u.telegram_id=m.sender_telegram_id WHERE m.game_id=? AND m.created_at>=? ORDER BY m.created_at ASC LIMIT 100"
+    ).bind(game.id,after).all();
+    return json({ok:true,messages:(rows.results||[]).map(m=>({
+      id:m.id,senderId:m.sender_telegram_id,senderName:m.display_name,text:m.text,kind:m.kind,timestamp:m.created_at
+    }))});
+  }
+  async sendMessage(code,actorId,body) {
+    const game=await this.currentGame(code);
+    if(!game||game.status!=="discussion")return json({error:"گفتگو فقط در مرحله بحث فعال است."},409);
+    const member=await this.env.LIMOO_SPY_DB.prepare("SELECT 1 AS ok FROM game_players WHERE game_id=? AND telegram_id=?").bind(game.id,actorId).first();
+    if(!member)return json({error:"شما عضو این مسابقه نیستید."},403);
+    const value=typeof body?.text==="string"?body.text.trim():"";
+    const kind=body?.kind==="question"?"question":"chat";
+    if(value.length<1||value.length>500)return json({error:"پیام باید بین ۱ تا ۵۰۰ نویسه باشد."},400);
+    const id=crypto.randomUUID(),now=Math.floor(Date.now()/1000);
+    await this.env.LIMOO_SPY_DB.prepare(
+      "INSERT INTO game_messages (id,game_id,sender_telegram_id,text,kind,created_at) VALUES (?,?,?,?,?,?)"
+    ).bind(id,game.id,actorId,value,kind,now).run();
+    const sender=await this.env.LIMOO_SPY_DB.prepare("SELECT display_name FROM users WHERE telegram_id=?").bind(actorId).first();
+    return json({ok:true,message:{id,senderId:actorId,senderName:sender?.display_name||"بازیکن",text:value,kind,timestamp:now}});
+  }
+
   async roomState(code, actorId) {
     const room = await this.env.LIMOO_SPY_DB.prepare(
       "SELECT id, host_telegram_id, status, mode, max_players, is_private, round_number, created_at, expires_at, category FROM rooms WHERE id = ?"
@@ -315,7 +350,7 @@ export default {
       } catch { return json({ error: "Could not save the game account." }, 503); }
     }
 
-    const match = url.pathname.match(/^\/api\/rooms\/([A-Z0-9]{6})(?:\/(join|ready|leave|state|start|game|role|vote|guess))?$/i);
+    const match = url.pathname.match(/^\/api\/rooms\/([A-Z0-9]{6})(?:\/(join|ready|leave|state|start|game|role|vote|guess|messages|message))?$/i);
     if (url.pathname === "/api/rooms" && request.method === "POST") {
       const auth = await authenticate(request, env);
       if (auth.error) return auth.error;
