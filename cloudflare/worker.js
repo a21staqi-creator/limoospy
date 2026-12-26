@@ -723,7 +723,7 @@ async function sendSocialMembers(env, chatId, userId) {
 }
 
 async function sendRoomMemberProfile(env, chatId, viewerId, targetId) {
-  if (!/^\\d{1,20}$/.test(String(targetId)) || String(targetId) === String(viewerId))
+  if (!/^\d{1,20}$/.test(String(targetId)) || String(targetId) === String(viewerId))
     return botSend(env, chatId, "این پروفایل در دسترس نیست.");
   const viewerRoom = await socialCurrentRoom(env, viewerId);
   if (!viewerRoom) return botSend(env, chatId, "برای دیدن پروفایل اعضا باید عضو همان اتاق باشی.");
@@ -848,7 +848,7 @@ async function handleSocialCallback(env,chatId,userId,data) {
   if(action==="memberid") return sendRoomMemberProfile(env,chatId,userId,parts[2]||"");
   if(action==="reportmemberid") {
     const room=await socialCurrentRoom(env,userId), target=String(parts[2]||"");
-    if(!room || !/^\\d{1,20}$/.test(target) || target===String(userId)) return botSend(env,chatId,"این عضو قابل گزارش نیست.");
+    if(!room || !/^\d{1,20}$/.test(target) || target===String(userId)) return botSend(env,chatId,"این عضو قابل گزارش نیست.");
     const msg=await env.LIMOO_SPY_DB.prepare("SELECT id FROM social_messages WHERE room_id=? AND sender_telegram_id=? AND status='visible' ORDER BY created_at DESC LIMIT 1").bind(room.room_id,target).first();
     if(!msg) return botSend(env,chatId,"پیام قابل گزارشی از این عضو در اتاق پیدا نشد.");
     await env.LIMOO_SPY_DB.prepare("INSERT INTO social_reports(id,reporter_telegram_id,reported_telegram_id,message_id,reason,status,created_at) VALUES (?,?,?,?,?,'pending',?)").bind(crypto.randomUUID(),String(userId),target,msg.id,"profile_report",Math.floor(Date.now()/1000)).run();
