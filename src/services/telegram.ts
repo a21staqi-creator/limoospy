@@ -5,6 +5,7 @@ interface TelegramWebAppLike {
   expand?: () => void;
   platform?: string;
   colorScheme?: 'dark' | 'light';
+  initData?: string;
   initDataUnsafe?: {
     start_param?: string;
     user?: {
@@ -35,6 +36,7 @@ export function getTelegramContext(): TelegramContextInfo {
   if (typeof window === 'undefined') {
     return {
       isTelegram: false,
+      telegramUserId: null,
       platform: 'web',
       colorScheme: 'dark',
       safeTop: 0,
@@ -48,6 +50,7 @@ export function getTelegramContext(): TelegramContextInfo {
   if (!tg) {
     return {
       isTelegram: false,
+      telegramUserId: null,
       platform: 'web',
       colorScheme: 'dark',
       safeTop: 0,
@@ -68,7 +71,8 @@ export function getTelegramContext(): TelegramContextInfo {
   const fullName = user ? [user.first_name, user.last_name].filter(Boolean).join(' ') : null;
 
   return {
-    isTelegram: true,
+    isTelegram: Boolean(tg.initData?.trim() && user?.id),
+    telegramUserId: user?.id ? String(user.id) : null,
     platform: tg.platform ?? 'telegram',
     colorScheme: tg.colorScheme === 'light' ? 'light' : 'dark',
     safeTop: tg.contentSafeAreaInset?.top ?? tg.safeAreaInset?.top ?? 0,
@@ -142,4 +146,35 @@ export function buildRoomInviteLink(roomCode: string): string {
   url.search = `?room=${cleanCode}`;
   url.hash = '';
   return url.toString();
+}
+
+export function getTelegramInitData(): string | null {
+  if (typeof window === 'undefined') return null;
+  const value = window.Telegram?.WebApp?.initData?.trim();
+  return value || null;
+}
+
+export async function registerTelegramGameAccount(
+  displayName: string,
+  apiBaseUrl = 'https://limoo-spy-api.limoo-spy.workers.dev',
+): Promise<{ ok: boolean; account: { telegram_id: string; display_name: string; xp: number; games_played: number; games_won: number } }> {
+  const initData = getTelegramInitData();
+  if (!initData) throw new Error('ورود امن فقط از داخل مینی‌اپ تلگرام امکان‌پذیر است.');
+  const response = await fetch(`${apiBaseUrl.replace(/\/$/, '')}/api/auth/telegram`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Telegram-Init-Data': initData,
+    },
+    body: JSON.stringify({ displayName }),
+  });
+  const result = await response.json() as {
+    ok?: boolean;
+    account?: { telegram_id: string; display_name: string; xp: number; games_played: number; games_won: number };
+    error?: string;
+  };
+  if (!response.ok || !result.ok || !result.account) {
+    throw new Error(result.error || 'ثبت حساب بازی انجام نشد.');
+  }
+  return { ok: true, account: result.account };
 }

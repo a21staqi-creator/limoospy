@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import type { ActiveMatch, Player } from '../../types/game';
 import { formatCountdown } from '../../game/rules';
-import { SAMPLE_QUESTIONS } from '../../game/wordBank';
+import { getQuestionsForCategory } from '../../game/wordBank';
 import { getOperativeById, type OperativeId } from '../../game/engine';
 import { VoiceChatPanel } from '../voice/VoiceChatPanel';
 import { LimooSignatureFooter } from '../brand/LimooSignatureFooter';
@@ -499,7 +499,7 @@ export const GameplayScreen: React.FC<GameplayScreenProps> = ({
         {channel === 'text' && (
           <div className="space-y-2 pb-1">
             <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
-              {SAMPLE_QUESTIONS.slice(0, 4).map((q) => (
+              {getQuestionsForCategory(match.myAssignment.categoryLabel).slice(0, 4).map((q) => (
                 <button
                   key={q}
                   type="button"

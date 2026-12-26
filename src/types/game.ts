@@ -64,6 +64,7 @@ export interface RoomState {
   players: Player[];
   createdAt: string;
   phase: 'lobby' | 'role_reveal' | 'gameplay' | 'voting' | 'results';
+  isRemote?: boolean;
 }
 
 export interface QuestionTurn {
@@ -155,6 +156,9 @@ export interface ActiveMatch {
   userVotedTarget: string | null;
   result: MatchResult | null;
   abilityState?: import('../game/engine/types').MatchAbilityState;
+  remoteVoteCount?: number;
+  remoteHasVoted?: boolean;
+  remoteGameStatus?: 'discussion' | 'voting' | 'spy_guess' | 'finished' | 'cancelled';
 }
 
 export interface Achievement {
@@ -238,6 +242,7 @@ export interface ToastItem {
 
 export interface TelegramContextInfo {
   isTelegram: boolean;
+  telegramUserId: string | null;
   platform: string;
   colorScheme: 'dark' | 'light';
   safeTop: number;

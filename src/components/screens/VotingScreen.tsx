@@ -8,15 +8,18 @@ interface VotingScreenProps {
   match: ActiveMatch;
   players: Player[];
   onSubmitVote: (targetPlayerId: string | 'skip') => void;
+  allowSkip?: boolean;
 }
 
 export const VotingScreen: React.FC<VotingScreenProps> = ({
   match,
   players,
   onSubmitVote,
+  allowSkip = true,
 }) => {
   const [selectedId, setSelectedId] = useState<string | 'skip' | null>(match.userVotedTarget);
-  const votedCount = Object.keys(match.votes).length;
+  const hasVoted = match.remoteHasVoted || match.userVotedTarget !== null;
+  const votedCount = match.remoteVoteCount ?? Object.keys(match.votes).length;
   const totalCount = players.length;
   const progressPercent = totalCount > 0 ? Math.round((votedCount / totalCount) * 100) : 0;
 
@@ -59,7 +62,7 @@ export const VotingScreen: React.FC<VotingScreenProps> = ({
                 key={player.id}
                 type="button"
                 whileTap={{ scale: 0.96 }}
-                disabled={match.userVotedTarget !== null || player.isCurrentUser}
+                disabled={hasVoted || player.isCurrentUser}
                 onClick={() => setSelectedId(player.id)}
                 className={`rounded-2xl p-3 flex flex-col items-center text-center gap-2 border transition-all ${
                   player.isCurrentUser
@@ -89,10 +92,10 @@ export const VotingScreen: React.FC<VotingScreenProps> = ({
       <div className="space-y-2.5">
         <button
           type="button"
-          disabled={!selectedId || match.userVotedTarget !== null}
+          disabled={!selectedId || hasVoted}
           onClick={() => selectedId && onSubmitVote(selectedId)}
           className={`w-full inline-flex items-center justify-center gap-2 rounded-2xl py-4 text-base font-extrabold transition-all ${
-            selectedId && match.userVotedTarget === null
+            selectedId && !hasVoted
               ? 'bg-[#C6F432] text-[#080B12] hover:bg-[#E8FF8A] cursor-pointer shadow-lg shadow-[#C6F432]/20'
               : 'bg-white/8 text-[#8993A4] cursor-not-allowed'
           }`}
@@ -101,15 +104,15 @@ export const VotingScreen: React.FC<VotingScreenProps> = ({
           <span>ثبت رأی نهایی</span>
         </button>
 
-        <button
+        {allowSkip && <button
           type="button"
-          disabled={match.userVotedTarget !== null}
+          disabled={hasVoted}
           onClick={() => onSubmitVote('skip')}
           className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-white/[0.05] py-3 text-xs font-semibold text-[#8993A4] hover:text-[#F5F7FA] cursor-pointer"
         >
           <SkipForward className="h-4 w-4" />
           <span>ممتنع (رد کردن)</span>
-        </button>
+        </button>}
       </div>
     </div>
   );

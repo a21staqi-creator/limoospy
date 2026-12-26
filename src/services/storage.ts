@@ -1,13 +1,15 @@
 import type { AppSettings, UserProfile } from '../types/game';
 import { INITIAL_SETTINGS, INITIAL_USER_PROFILE } from './demoData';
 
-const PROFILE_KEY = 'limoo_spy_profile_v1';
+const PROFILE_KEY = 'limoo_spy_profile_v2';
+const profileKeyFor = (accountId?: string | null) =>
+  accountId && /^\d+$/.test(accountId) ? `${PROFILE_KEY}_${accountId}` : PROFILE_KEY;
 const SETTINGS_KEY = 'limoo_spy_settings_v1';
 
-export function loadUserProfile(): UserProfile {
+export function loadUserProfile(accountId?: string | null): UserProfile {
   if (typeof window === 'undefined') return INITIAL_USER_PROFILE;
   try {
-    const raw = window.localStorage.getItem(PROFILE_KEY);
+    const raw = window.localStorage.getItem(profileKeyFor(accountId));
     if (!raw) return INITIAL_USER_PROFILE;
     const parsed = JSON.parse(raw) as Partial<UserProfile>;
     return {
@@ -35,7 +37,7 @@ export function loadUserProfile(): UserProfile {
 export function saveUserProfile(profile: UserProfile): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+    window.localStorage.setItem(profileKeyFor(profile.id), JSON.stringify(profile));
   } catch {
     // Ignore storage quota errors.
   }
@@ -64,7 +66,12 @@ export function saveAppSettings(settings: AppSettings): void {
 export function resetDemoStorage(): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.removeItem(PROFILE_KEY);
+    const keys = Object.keys(window.localStorage);
+    for (const key of keys) {
+      if (key === PROFILE_KEY || key.startsWith(`${PROFILE_KEY}_`)) {
+        window.localStorage.removeItem(key);
+      }
+    }
     window.localStorage.removeItem(SETTINGS_KEY);
   } catch {
     // Ignore errors.

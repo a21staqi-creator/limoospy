@@ -164,8 +164,8 @@ export const CreateRoomScreen: React.FC<CreateRoomScreenProps> = ({
             <input
               id="max-players"
               type="range"
-              min={3}
-              max={12}
+              min={4}
+              max={10}
               value={maxPlayers}
               onChange={(e) => handlePlayerCountChange(Number(e.target.value))}
               className="w-full accent-[#C6F432] cursor-pointer"

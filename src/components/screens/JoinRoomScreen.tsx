@@ -1,27 +1,29 @@
 import React, { useState } from 'react';
 import { KeyRound, Link2, AlertCircle, ArrowLeft } from 'lucide-react';
 import { isValidRoomCode, normalizeRoomCode, parseInviteCode } from '../../game/rules';
-import { DEMO_JOINABLE_ROOMS } from '../../game/wordBank';
 import { PageHeader } from '../ui/Primitives';
 
 interface JoinRoomScreenProps {
   onBack: () => void;
-  onJoinCode: (code: string) => string | null;
+  onJoinCode: (code: string) => Promise<string | null>;
 }
 
 export const JoinRoomScreen: React.FC<JoinRoomScreenProps> = ({ onBack, onJoinCode }) => {
   const [code, setCode] = useState('');
   const [inviteUrl, setInviteUrl] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = normalizeRoomCode(code);
     if (!isValidRoomCode(cleaned)) {
       setError('کد اتاق باید دقیقاً ۶ کاراکتر انگلیسی یا عدد باشد.');
       return;
     }
-    const err = onJoinCode(cleaned);
+    setBusy(true);
+    const err = await onJoinCode(cleaned);
+    setBusy(false);
     if (err) {
       setError(err);
     } else {
@@ -29,7 +31,7 @@ export const JoinRoomScreen: React.FC<JoinRoomScreenProps> = ({ onBack, onJoinCo
     }
   };
 
-  const handleInviteSubmit = (e: React.FormEvent) => {
+  const handleInviteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const extracted = parseInviteCode(inviteUrl);
     if (!extracted) {
@@ -37,7 +39,9 @@ export const JoinRoomScreen: React.FC<JoinRoomScreenProps> = ({ onBack, onJoinCo
       return;
     }
     setCode(extracted);
-    const err = onJoinCode(extracted);
+    setBusy(true);
+    const err = await onJoinCode(extracted);
+    setBusy(false);
     if (err) {
       setError(err);
     } else {
@@ -98,9 +102,10 @@ export const JoinRoomScreen: React.FC<JoinRoomScreenProps> = ({ onBack, onJoinCo
 
           <button
             type="submit"
+            disabled={busy}
             className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-[#C6F432] py-4 px-5 text-base font-extrabold text-[#080B12] hover:bg-[#E8FF8A] active:scale-[0.98] transition-all cursor-pointer"
           >
-            <span>پیوستن به عملیات</span>
+            <span>{busy ? 'در حال اتصال...' : 'پیوستن به عملیات'}</span>
             <ArrowLeft className="h-5 w-5" />
           </button>
         </form>
@@ -134,33 +139,7 @@ export const JoinRoomScreen: React.FC<JoinRoomScreenProps> = ({ onBack, onJoinCo
           </form>
         </div>
 
-        {/* Clearly labeled Demo Active Rooms */}
-        <div className="pt-6 border-t border-white/[0.07]">
-          <div className="text-xs text-[#8993A4] mb-3">اتاق‌های فعال در حالت آزمایشی (Demo)</div>
-          <div className="space-y-2.5">
-            {Object.entries(DEMO_JOINABLE_ROOMS).map(([roomCode, info]) => (
-              <button
-                key={roomCode}
-                type="button"
-                onClick={() => {
-                  setCode(roomCode);
-                  setError(null);
-                }}
-                className="w-full flex items-center justify-between gap-4 rounded-xl bg-[#0B101A] border border-white/[0.07] px-4 py-3 text-right hover:border-[#C6F432]/40 transition-colors cursor-pointer"
-              >
-                <div>
-                  <div className="text-sm font-semibold text-[#F5F7FA]">{info.name}</div>
-                  <div className="text-xs text-[#8993A4] mt-0.5">
-                    {info.playersCount} از {info.maxPlayers} مأمور آماده
-                  </div>
-                </div>
-                <span className="font-mono-code text-sm font-bold text-[#C6F432]" dir="ltr">
-                  {roomCode}
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
+
       </div>
     </div>
   );

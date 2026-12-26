@@ -36,7 +36,9 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   const categoryMeta = getCategoryMeta(room.settings.category);
   const currentUser = room.players.find((p) => p.isCurrentUser);
   const readyCount = room.players.filter((p) => p.isReady).length;
-  const canStart = room.players.length >= 3 && readyCount >= 3;
+  const canStart = room.isRemote
+    ? Boolean(currentUser?.isHost && room.players.length >= 4 && readyCount === room.players.length)
+    : room.players.length >= 3 && readyCount >= 3;
 
   useEffect(() => {
     let cancelled = false;
@@ -171,7 +173,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
             <h2 className="text-sm font-bold text-[#F5F7FA]">
               بازیکنان ({room.players.length}/{room.settings.maxPlayers})
             </h2>
-            {room.players.length < room.settings.maxPlayers && (
+            {!room.isRemote && room.players.length < room.settings.maxPlayers && (
               <button
                 type="button"
                 onClick={onAddDemoBot}
@@ -240,7 +242,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
           }`}
         >
           <Play className="h-5 w-5 fill-current" />
-          <span>شروع بازی</span>
+          <span>{room.isRemote ? (currentUser?.isHost ? 'شروع عملیات آنلاین' : 'در انتظار شروع میزبان') : 'شروع بازی'}</span>
         </button>
       </div>
     </div>
