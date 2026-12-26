@@ -47,7 +47,7 @@ import {
   saveAppSettings,
   saveUserProfile,
 } from './services/storage';
-import { getTelegramContext, triggerHaptic } from './services/telegram';
+import { getTelegramContext, registerTelegramGameAccount, triggerHaptic } from './services/telegram';
 import { spyAudio } from './services/audio';
 import { AppShell } from './components/layout/AppShell';
 import { ToastStack } from './components/ui/Primitives';
@@ -832,6 +832,10 @@ export default function App() {
             profile={profile}
             onUpdateProfile={(patch) => {
               setProfile((prev) => ({ ...prev, ...patch }));
+              if (patch.username && telegramInfo.isTelegram) {
+                // Silent server-side registration: signed initData is verified by the Worker.
+                void registerTelegramGameAccount(patch.username).catch(() => undefined);
+              }
               notify('ذخیره شد', undefined, 'success');
             }}
           />
