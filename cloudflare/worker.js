@@ -77,7 +77,7 @@ export class RoomDurableObject extends DurableObject {
     if (!code) return json({ error: "Room code is required." }, 400);
     if (request.method === "POST" && url.pathname.endsWith("/create")) {
       const body = await request.json().catch(() => null);
-      if (!body?.hostId || !validMode(body.mode, body.maxPlayers) || typeof body.isPrivate !== "boolean") {
+      if (!body?.hostId || !validMode(body.mode, body.maxPlayers) || typeof body.isPrivate !== "boolean" || !["random","locations","jobs","foods","tech","travel"].includes(body.category || "random")) {
         return json({ error: "Invalid room settings." }, 400);
       }
       const existing = await this.env.LIMOO_SPY_DB.prepare("SELECT id FROM rooms WHERE id = ?").bind(code).first();
@@ -86,8 +86,8 @@ export class RoomDurableObject extends DurableObject {
       try {
         await this.env.LIMOO_SPY_DB.batch([
           this.env.LIMOO_SPY_DB.prepare(
-            "INSERT INTO rooms (id, host_telegram_id, status, mode, max_players, is_private, created_at, updated_at, expires_at) VALUES (?, ?, 'waiting', ?, ?, ?, ?, ?, ?)"
-          ).bind(code, body.hostId, body.mode, body.maxPlayers, body.isPrivate ? 1 : 0, now, now, now + 7200),
+            "INSERT INTO rooms (id, host_telegram_id, status, mode, max_players, is_private, created_at, updated_at, expires_at, category) VALUES (?, ?, 'waiting', ?, ?, ?, ?, ?, ?, ?)"
+          ).bind(code, body.hostId, body.mode, body.maxPlayers, body.isPrivate ? 1 : 0, now, now, now + 7200, body.category || "random"),
           this.env.LIMOO_SPY_DB.prepare(
             "INSERT INTO room_players (room_id, telegram_id, seat, is_ready, joined_at) VALUES (?, ?, 0, 1, ?)"
           ).bind(code, body.hostId, now),
@@ -162,7 +162,7 @@ export class RoomDurableObject extends DurableObject {
 
 
   async startGame(code, actorId) {
-    const room=await this.env.LIMOO_SPY_DB.prepare("SELECT host_telegram_id,status,mode FROM rooms WHERE id=?").bind(code).first();
+    const room=await this.env.LIMOO_SPY_DB.prepare("SELECT host_telegram_id,status,mode,category FROM rooms WHERE id=?").bind(code).first();
     if(!room||room.status!=="waiting") return json({error:"این اتاق در وضعیت انتظار نیست."},409);
     if(room.host_telegram_id!==actorId) return json({error:"فقط میزبان می‌تواند بازی را شروع کند."},403);
     if(room.mode!=="classic") return json({error:"فعلاً فقط حالت کلاسیک آنلاین فعال است."},400);
@@ -170,7 +170,8 @@ export class RoomDurableObject extends DurableObject {
     const ps=q.results||[];
     if(ps.length<4) return json({error:"برای شروع حداقل ۴ بازیکن لازم است."},409);
     if(ps.some(p=>p.is_ready!==1)) return json({error:"همه بازیکنان باید آماده باشند."},409);
-    const cat=pickRandom(SERVER_WORDS), word=pickRandom(cat.words), spy=pickRandom(ps);
+    const cat=room.category === "random" ? pickRandom(SERVER_WORDS) : (SERVER_WORDS.find(x => x.id === room.category) || pickRandom(SERVER_WORDS));
+    const word=pickRandom(cat.words), spy=pickRandom(ps);
     const gameId=crypto.randomUUID(), now=Math.floor(Date.now()/1000);
     const stmts=[
       this.env.LIMOO_SPY_DB.prepare("INSERT INTO games (id,room_id,status,category,secret_word,spy_telegram_id,current_turn,started_at) VALUES (?,?,'discussion',?,?,?,0,?)").bind(gameId,code,cat.id,word,spy.telegram_id,now),
@@ -249,7 +250,7 @@ export class RoomDurableObject extends DurableObject {
 
   async roomState(code, actorId) {
     const room = await this.env.LIMOO_SPY_DB.prepare(
-      "SELECT id, host_telegram_id, status, mode, max_players, is_private, round_number, created_at, expires_at FROM rooms WHERE id = ?"
+      "SELECT id, host_telegram_id, status, mode, max_players, is_private, round_number, created_at, expires_at, category FROM rooms WHERE id = ?"
     ).bind(code).first();
     if (!room) return json({ error: "Room not found." }, 404);
     const membership = await this.env.LIMOO_SPY_DB.prepare(
@@ -263,7 +264,7 @@ export class RoomDurableObject extends DurableObject {
       ok: true,
       room: {
         code: room.id, status: room.status, mode: room.mode,
-        maxPlayers: room.max_players, isPrivate: Boolean(room.is_private),
+        maxPlayers: room.max_players, isPrivate: Boolean(room.is_private), category: room.category || "random",
         isHost: room.host_telegram_id === actorId, expiresAt: room.expires_at,
         players: (players.results || []).map((p) => ({
           id: p.telegram_id, displayName: p.display_name,
@@ -323,14 +324,14 @@ export default {
       const mode = body.mode === "duel" ? "duel" : "classic";
       const maxPlayers = Number(body.maxPlayers);
       const isPrivate = body.isPrivate !== false;
-      if (!validMode(mode, maxPlayers)) return json({ error: "Classic rooms need 3–10 seats; Duel rooms need exactly 2." }, 400);
+      if (!validMode(mode, maxPlayers)) return json({ error: "Classic online rooms need 4–10 seats." }, 400);
       for (let attempt = 0; attempt < 4; attempt++) {
         const code = makeCode();
         const id = env.ROOMS.idFromName(code);
         const stub = env.ROOMS.get(id);
         const response = await stub.fetch(`https://room.internal/${code}/create`, {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ code, hostId: auth.identity.id, mode, maxPlayers, isPrivate }),
+          body: JSON.stringify({ code, hostId: auth.identity.id, mode, maxPlayers, isPrivate, category: body.category || "random" }),
         });
         if (response.status !== 409) return response;
       }
