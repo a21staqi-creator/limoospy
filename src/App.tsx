@@ -201,6 +201,7 @@ export default function App() {
   const initialScreen = useMemo<ScreenId>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
+      if (params.get('screen') === 'profile') return 'profile';
       if (params.get('autostart') === '1') return 'home';
       if (params.get('room')) return 'join_room';
     }
