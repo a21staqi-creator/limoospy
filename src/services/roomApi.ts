@@ -84,6 +84,7 @@ export interface RemoteGameState {
   category: string;
   playerCount: number;
   voteCount: number;
+  hasVoted: boolean;
   startedAt: number;
   endedAt: number | null;
   result: {
