@@ -489,20 +489,24 @@ export default function App() {
     const refresh = async () => {
       try {
         const remote = await getRemoteRoom(room.code);
-        if (active) setRoom((previous) =>
-          previous?.code === remote.code ? mapRemoteRoom(remote, profile, previous.settings) : previous
-        );
+        if (!active) return;
+        const mapped = mapRemoteRoom(remote, profile, room.settings);
+        setRoom((previous) => previous?.code === remote.code ? mapped : previous);
+        if (remote.status === 'playing' && !match) {
+          const assignment = await getRemoteRole(room.code);
+          if (!active) return;
+          remoteResultApplied.current = null;
+          setMatch(createServerBackedMatch(mapped, profile, assignment));
+          setScreen('role_reveal');
+        }
       } catch {
         // Keep the last known lobby state during brief network interruptions.
       }
     };
     void refresh();
-    const timer = window.setInterval(() => void refresh(), 2500);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, [screen, room?.code, room?.isRemote, telegramInfo.isTelegram, profile]);
+    const timer = window.setInterval(() => void refresh(), 2200);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [screen, room?.code, room?.isRemote, telegramInfo.isTelegram, profile, match]);
 
   const handleSelectOperative = useCallback(
     (id: OperativeId) => {
@@ -671,6 +675,10 @@ export default function App() {
   const handleSendChat = useCallback(
     (text: string) => {
       if (!room) return;
+      if (room.isRemote) {
+        notify('چت آنلاین هنوز فعال نیست', 'پیام‌های این اتاق هنوز روی سرور همگام نمی‌شوند.', 'info');
+        return;
+      }
       const timeLabel = nowTimeFa();
       const bots = room.players.filter((p) => !p.isCurrentUser);
       const replyBot = bots[Math.floor(Math.random() * bots.length)];
@@ -720,7 +728,7 @@ export default function App() {
         }, 850);
       }
     },
-    [room, profile.id, profile.username, profile.avatar],
+    [room, profile.id, profile.username, profile.avatar, notify],
   );
 
   const handleReactMessage = useCallback((messageId: string, emoji: string) => {
