@@ -14,6 +14,7 @@ export interface RemoteRoom {
   code: string;
   status: 'waiting' | 'playing' | 'finished' | 'cancelled';
   mode: 'classic' | 'duel';
+  category: string;
   maxPlayers: number;
   isPrivate: boolean;
   isHost: boolean;
@@ -45,8 +46,8 @@ async function requestRoom(path: string, method: 'GET' | 'POST', body?: unknown)
   return result.room;
 }
 
-export function createRemoteRoom(maxPlayers: number, isPrivate: boolean): Promise<RemoteRoom> {
-  return requestRoom('/api/rooms', 'POST', { mode: 'classic', maxPlayers, isPrivate });
+export function createRemoteRoom(maxPlayers: number, isPrivate: boolean, category: string): Promise<RemoteRoom> {
+  return requestRoom('/api/rooms', 'POST', { mode: 'classic', maxPlayers, isPrivate, category });
 }
 
 export function joinRemoteRoom(code: string): Promise<RemoteRoom> {
