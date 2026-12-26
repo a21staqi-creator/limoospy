@@ -147,3 +147,34 @@ export function buildRoomInviteLink(roomCode: string): string {
   url.hash = '';
   return url.toString();
 }
+
+export function getTelegramInitData(): string | null {
+  if (typeof window === 'undefined') return null;
+  const value = window.Telegram?.WebApp?.initData?.trim();
+  return value || null;
+}
+
+export async function registerTelegramGameAccount(
+  displayName: string,
+  apiBaseUrl = 'https://limoo-spy-api.limoo-spy.workers.dev',
+): Promise<{ ok: boolean; account: { telegram_id: string; display_name: string } }> {
+  const initData = getTelegramInitData();
+  if (!initData) throw new Error('ورود امن فقط از داخل مینی‌اپ تلگرام امکان‌پذیر است.');
+  const response = await fetch(`${apiBaseUrl.replace(/\/$/, '')}/api/auth/telegram`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Telegram-Init-Data': initData,
+    },
+    body: JSON.stringify({ displayName }),
+  });
+  const result = await response.json() as {
+    ok?: boolean;
+    account?: { telegram_id: string; display_name: string };
+    error?: string;
+  };
+  if (!response.ok || !result.ok || !result.account) {
+    throw new Error(result.error || 'ثبت حساب بازی انجام نشد.');
+  }
+  return { ok: true, account: result.account };
+}
