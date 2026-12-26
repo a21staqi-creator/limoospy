@@ -157,7 +157,7 @@ export function getTelegramInitData(): string | null {
 export async function registerTelegramGameAccount(
   displayName: string,
   apiBaseUrl = 'https://limoo-spy-api.limoo-spy.workers.dev',
-): Promise<{ ok: boolean; account: { telegram_id: string; display_name: string } }> {
+): Promise<{ ok: boolean; account: { telegram_id: string; display_name: string; xp: number; games_played: number; games_won: number } }> {
   const initData = getTelegramInitData();
   if (!initData) throw new Error('ورود امن فقط از داخل مینی‌اپ تلگرام امکان‌پذیر است.');
   const response = await fetch(`${apiBaseUrl.replace(/\/$/, '')}/api/auth/telegram`, {
@@ -170,7 +170,7 @@ export async function registerTelegramGameAccount(
   });
   const result = await response.json() as {
     ok?: boolean;
-    account?: { telegram_id: string; display_name: string };
+    account?: { telegram_id: string; display_name: string; xp: number; games_played: number; games_won: number };
     error?: string;
   };
   if (!response.ok || !result.ok || !result.account) {
