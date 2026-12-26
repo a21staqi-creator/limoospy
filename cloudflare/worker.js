@@ -330,8 +330,8 @@ function botHomeKeyboard(isAdmin = false) {
   const rows = [
     [{ text: "💬 گفت‌وگوی ناشناس", callback_data: "social:discover" }],
     [{ text: "🪩 اتاق‌های موضوعی", callback_data: "social:discover" }],
-    [{ text: "👤 پروفایل من", callback_data: "profile" }, { text: "🏆 اعتبار من", callback_data: "social:profile" }],
-    [{ text: "⚙️ حریم خصوصی و امنیت", callback_data: "social:rules" }, { text: "🆘 راهنما", callback_data: "social:help" }],
+    [{ text: "👤 پروفایل من", callback_data: "profile" }, { text: "🏆 آمار من", callback_data: "profile:stats" }],
+    [{ text: "⚙️ حریم خصوصی و امنیت", callback_data: "social:privacy" }, { text: "🆘 راهنما", callback_data: "social:help" }],
     [{ text: "🎮 بازی‌ها", callback_data: "social:games" }],
   ];
   if (isAdmin) rows.push([{ text: "🛡️ پنل مدیریت", callback_data: "admin:home" }]);
