@@ -682,6 +682,8 @@ async function handleSocialCallback(env,chatId,userId,data) {
   }
   if(action==="modhide") {
     if(!isBotOwner(env,userId)) return botSend(env,chatId,"دسترسی غیرمجاز.");
+    const target=await env.LIMOO_SPY_DB.prepare("SELECT sender_telegram_id,room_id FROM social_messages WHERE id=?").bind(parts[2]||"").first();
+    if(target) await env.LIMOO_SPY_DB.prepare("INSERT INTO social_moderation_actions(id,moderator_telegram_id,target_telegram_id,room_id,action,note,created_at) VALUES (?,?,?,?,?,?,?)").bind(crypto.randomUUID(),String(userId),target.sender_telegram_id,target.room_id,"hide_message","گزارش کاربر",Math.floor(Date.now()/1000)).run();
     await env.LIMOO_SPY_DB.prepare("UPDATE social_messages SET status='hidden' WHERE id=?").bind(parts[2]||"").run();
     await env.LIMOO_SPY_DB.prepare("UPDATE social_reports SET status='actioned',reviewed_at=? WHERE message_id=? AND status='pending'").bind(Math.floor(Date.now()/1000),parts[2]||"").run();
     return botSend(env,chatId,"پیام از تاریخچه اتاق حذف و گزارش رسیدگی شد.");
