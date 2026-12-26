@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Trophy } from 'lucide-react';
 import type { UserProfile } from '../../types/game';
 import { calculateLevelFromXp } from '../../game/rules';
