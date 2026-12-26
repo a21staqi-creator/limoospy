@@ -47,7 +47,7 @@ import {
   saveUserProfile,
 } from './services/storage';
 import { getTelegramContext, getTelegramInitData, registerTelegramGameAccount, triggerHaptic } from './services/telegram';
-import { createRemoteRoom, getRemoteRoom, joinRemoteRoom, setRemoteReady, type RemoteRoom } from './services/roomApi';
+import { createRemoteRoom, getRemoteRoom, joinRemoteRoom, leaveRemoteRoom, setRemoteReady, type RemoteRoom } from './services/roomApi';
 import { spyAudio } from './services/audio';
 import { AppShell } from './components/layout/AppShell';
 import { ToastStack } from './components/ui/Primitives';
@@ -228,6 +228,11 @@ export default function App() {
         notify('ورود آنلاین لازم است', 'برای ساخت اتاق واقعی، بازی را از داخل مینی‌اپ تلگرام باز کنید.', 'warning');
         return;
       }
+      if (profile.username.trim() === INITIAL_USER_PROFILE.username) {
+        notify('اول نام نمایشی را انتخاب کن', 'از بخش پروفایل یک نام دلخواه ثبت کن، سپس اتاق بساز.', 'warning');
+        setScreen('profile');
+        return;
+      }
       if (roomSettings.mode === 'duel') {
         notify('حالت دوئل آنلاین هنوز آماده نیست', 'فعلاً ساخت اتاق آنلاین در حالت کلاسیک فعال است.', 'warning');
         return;
@@ -252,6 +257,7 @@ export default function App() {
   const handleJoinRoom = useCallback(
     async (rawCode: string): Promise<string | null> => {
       if (!telegramInfo.isTelegram) return 'برای ورود به اتاق آنلاین، بازی را از داخل مینی‌اپ تلگرام باز کنید.';
+      if (profile.username.trim() === INITIAL_USER_PROFILE.username) return 'ابتدا در بخش پروفایل نام نمایشی دلخواه خودت را ذخیره کن.';
       try {
         if (!getTelegramInitData()) throw new Error('اطلاعات ورود تلگرام در دسترس نیست؛ مینی‌اپ را دوباره باز کنید.');
         await registerTelegramGameAccount(profile.username);
@@ -302,6 +308,20 @@ export default function App() {
     notify('اتاق آماده شد', `کد: ${code}`, 'success');
     setScreen('lobby');
   }, [selectedMode, matchmakingAnon, profile, notify]);
+
+  const handleLeaveRoom = useCallback(async () => {
+    const currentRoom = room;
+    if (currentRoom?.isRemote) {
+      try {
+        await leaveRemoteRoom(currentRoom.code);
+      } catch (error) {
+        notify('خروج از اتاق کامل نشد', error instanceof Error ? error.message : undefined, 'warning');
+      }
+    }
+    setRoom(null);
+    setMatch(null);
+    setScreen('home');
+  }, [room, notify]);
 
   const handleToggleReady = useCallback(() => {
     const currentRoom = room;
@@ -803,7 +823,7 @@ export default function App() {
         return (
           <LobbyScreen
             room={room}
-            onBack={() => setScreen('home')}
+            onBack={handleLeaveRoom}
             onToggleReady={handleToggleReady}
             onAddDemoBot={handleAddDemoBot}
             onStartGame={handleStartMatch}
