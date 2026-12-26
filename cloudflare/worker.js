@@ -53,6 +53,17 @@ function makeCode() {
   const bytes = crypto.getRandomValues(new Uint8Array(6));
   return [...bytes].map((b) => alphabet[b % alphabet.length]).join("");
 }
+
+const SERVER_WORDS = [
+ {id:"locations",label:"مکان‌های مخفی",words:["فرودگاه بین‌المللی","کتابخانه مرکزی","زیردریایی تحقیقاتی","موزه ملی","ایستگاه مترو","بیمارستان شبانه‌روزی","سفارتخانه","کشتی کروز","رصدخانه کوهستانی","کافه روف‌تاپ"]},
+ {id:"jobs",label:"مشاغل و نقش‌ها",words:["جراح مغز","خلبان مسافربری","معمار برج","روزنامه‌نگار تحقیقی","سرآشپز هتل","کارآگاه خصوصی","مهندس شبکه","عکاس خبری"]},
+ {id:"foods",label:"غذاها و نوشیدنی‌ها",words:["ته‌چین زعفرانی","قورمه‌سبزی","سوشی سالمون","پیتزا ناپولیتن","آش رشته","اسپرسو تونیک","فلافل آبادانی","لیموناد نعنا"]},
+ {id:"tech",label:"فناوری و امنیت",words:["سرور ابری","تونل رمزنگاری","ماهواره مخابراتی","فایروال سخت‌افزاری","هوش مصنوعی","مرکز داده","کلید رمزنگاری","پروتکل شبکه"]},
+ {id:"travel",label:"سفر و مقصدها",words:["اصفهان","توکیو","استانبول","کیش","ونیز","دبی","پاریس","شیراز"]}
+];
+function pickRandom(items){const a=crypto.getRandomValues(new Uint32Array(1));return items[a[0]%items.length];}
+function normalizeGuess(v){return String(v||"").normalize("NFKC").replace(/[يى]/g,"ی").replace(/ك/g,"ک").replace(/\s+/g," ").trim().toLocaleLowerCase("fa");}
+
 function validMode(mode, maxPlayers) {
   return (mode === "duel" && maxPlayers === 2) ||
     (mode === "classic" && maxPlayers >= 3 && maxPlayers <= 10);
@@ -138,6 +149,92 @@ export class RoomDurableObject extends DurableObject {
     return json({ error: "Room action not found." }, 404);
   }
 
+
+  async startGame(code, actorId) {
+    const room=await this.env.LIMOO_SPY_DB.prepare("SELECT host_telegram_id,status,mode FROM rooms WHERE id=?").bind(code).first();
+    if(!room||room.status!=="waiting") return json({error:"این اتاق در وضعیت انتظار نیست."},409);
+    if(room.host_telegram_id!==actorId) return json({error:"فقط میزبان می‌تواند بازی را شروع کند."},403);
+    if(room.mode!=="classic") return json({error:"فعلاً فقط حالت کلاسیک آنلاین فعال است."},400);
+    const q=await this.env.LIMOO_SPY_DB.prepare("SELECT telegram_id,is_ready FROM room_players WHERE room_id=? ORDER BY seat").bind(code).all();
+    const ps=q.results||[];
+    if(ps.length<4) return json({error:"برای شروع حداقل ۴ بازیکن لازم است."},409);
+    if(ps.some(p=>p.is_ready!==1)) return json({error:"همه بازیکنان باید آماده باشند."},409);
+    const cat=pickRandom(SERVER_WORDS), word=pickRandom(cat.words), spy=pickRandom(ps);
+    const gameId=crypto.randomUUID(), now=Math.floor(Date.now()/1000);
+    const stmts=[
+      this.env.LIMOO_SPY_DB.prepare("INSERT INTO games (id,room_id,status,category,secret_word,spy_telegram_id,current_turn,started_at) VALUES (?,?,'discussion',?,?,?,0,?)").bind(gameId,code,cat.id,word,spy.telegram_id,now),
+      this.env.LIMOO_SPY_DB.prepare("UPDATE rooms SET status='playing',round_number=round_number+1,updated_at=? WHERE id=? AND status='waiting'").bind(now,code),
+      ...ps.map(p=>this.env.LIMOO_SPY_DB.prepare("INSERT INTO game_players (game_id,telegram_id,role) VALUES (?,?,?)").bind(gameId,p.telegram_id,p.telegram_id===spy.telegram_id?"spy":"civilian"))
+    ];
+    try{await this.env.LIMOO_SPY_DB.batch(stmts);await this.ctx.storage.put("activeGameId",gameId);return json({ok:true,game:{id:gameId,status:"discussion",playerCount:ps.length,startedAt:now}});}
+    catch{return json({error:"شروع بازی انجام نشد؛ دوباره تلاش کنید."},503);}
+  }
+  async currentGame(code){return this.env.LIMOO_SPY_DB.prepare("SELECT id,room_id,status,category,secret_word,spy_telegram_id,started_at,ended_at,result_json,eliminated_telegram_id FROM games WHERE room_id=? ORDER BY started_at DESC LIMIT 1").bind(code).first();}
+  async gameState(code,actorId){
+    const m=await this.env.LIMOO_SPY_DB.prepare("SELECT 1 AS ok FROM room_players WHERE room_id=? AND telegram_id=?").bind(code,actorId).first();
+    if(!m)return json({error:"شما عضو این اتاق نیستید."},403);
+    const g=await this.currentGame(code);if(!g)return json({error:"هنوز مسابقه‌ای شروع نشده است."},404);
+    const n=await this.env.LIMOO_SPY_DB.prepare("SELECT (SELECT COUNT(*) FROM game_players WHERE game_id=?) AS players,(SELECT COUNT(*) FROM votes WHERE game_id=?) AS votes").bind(g.id,g.id).first();
+    let result=null;if(g.status==="finished"&&g.result_json){try{result=JSON.parse(g.result_json)}catch{}}
+    return json({ok:true,game:{id:g.id,status:g.status,category:g.category,playerCount:n?.players||0,voteCount:n?.votes||0,startedAt:g.started_at,endedAt:g.ended_at,result}});
+  }
+  async privateRole(code,actorId){
+    const g=await this.currentGame(code);if(!g)return json({error:"مسابقه‌ای فعال نیست."},404);
+    const p=await this.env.LIMOO_SPY_DB.prepare("SELECT role FROM game_players WHERE game_id=? AND telegram_id=?").bind(g.id,actorId).first();
+    if(!p)return json({error:"شما در این مسابقه حضور ندارید."},403);
+    if(g.status==="finished"||g.status==="cancelled")return json({error:"این مسابقه پایان یافته است."},409);
+    const cat=SERVER_WORDS.find(x=>x.id===g.category);
+    return json({ok:true,assignment:{role:p.role,secretWord:p.role==="spy"?null:g.secret_word,category:g.category,categoryLabel:cat?.label||"دسته‌بندی مخفی"}});
+  }
+  async finishGame(g,team,reason,eliminatedId,guess=null){
+    const now=Math.floor(Date.now()/1000);
+    const q=await this.env.LIMOO_SPY_DB.prepare("SELECT telegram_id,role FROM game_players WHERE game_id=?").bind(g.id).all();
+    const ps=q.results||[], spyIds=ps.filter(p=>p.role==="spy").map(p=>p.telegram_id);
+    const result={winningTeam:team,reason,secretWord:g.secret_word,category:g.category,spyIds,eliminatedPlayerId:eliminatedId,guessedWord:guess,completedAt:now};
+    const upd=await this.env.LIMOO_SPY_DB.prepare("UPDATE games SET status='finished',ended_at=?,winning_team=?,result_reason=?,eliminated_telegram_id=?,result_json=? WHERE id=? AND status!='finished'").bind(now,team,reason,eliminatedId,JSON.stringify(result),g.id).run();
+    if(!upd.meta?.changes)return result;
+    const batch=ps.map(p=>{const won=team==="spies"?p.role==="spy":p.role!=="spy";return this.env.LIMOO_SPY_DB.prepare("UPDATE users SET games_played=games_played+1,games_won=games_won+?,xp=xp+?,updated_at=? WHERE telegram_id=?").bind(won?1:0,won?20:5,now,p.telegram_id)});
+    batch.push(this.env.LIMOO_SPY_DB.prepare("UPDATE rooms SET status='finished',updated_at=? WHERE id=?").bind(now,g.room_id));
+    await this.env.LIMOO_SPY_DB.batch(batch);return result;
+  }
+  async submitVote(code,actorId,body){
+    const g=await this.currentGame(code);if(!g||g.status!=="discussion")return json({error:"مرحله رأی‌گیری فعال نیست."},409);
+    const voter=await this.env.LIMOO_SPY_DB.prepare("SELECT 1 AS ok FROM game_players WHERE game_id=? AND telegram_id=?").bind(g.id,actorId).first();
+    if(!voter)return json({error:"شما در این مسابقه نیستید."},403);
+    const targetId=typeof body?.targetId==="string"?body.targetId:"";
+    if(!targetId||targetId===actorId)return json({error:"یک بازیکن دیگر را انتخاب کنید."},400);
+    const target=await this.env.LIMOO_SPY_DB.prepare("SELECT 1 AS ok FROM game_players WHERE game_id=? AND telegram_id=?").bind(g.id,targetId).first();
+    if(!target)return json({error:"بازیکن انتخاب‌شده معتبر نیست."},400);
+    try{await this.env.LIMOO_SPY_DB.batch([
+      this.env.LIMOO_SPY_DB.prepare("INSERT INTO votes (game_id,voter_telegram_id,target_telegram_id,created_at) VALUES (?,?,?,?)").bind(g.id,actorId,targetId,Math.floor(Date.now()/1000)),
+      this.env.LIMOO_SPY_DB.prepare("UPDATE game_players SET has_voted=1 WHERE game_id=? AND telegram_id=?").bind(g.id,actorId)
+    ])}catch{return json({error:"رأی شما قبلاً ثبت شده یا قابل ثبت نیست."},409)}
+    const [tally,total,voted]=await Promise.all([
+      this.env.LIMOO_SPY_DB.prepare("SELECT target_telegram_id,COUNT(*) AS votes FROM votes WHERE game_id=? GROUP BY target_telegram_id ORDER BY votes DESC").bind(g.id).all(),
+      this.env.LIMOO_SPY_DB.prepare("SELECT COUNT(*) AS n FROM game_players WHERE game_id=?").bind(g.id).first(),
+      this.env.LIMOO_SPY_DB.prepare("SELECT COUNT(*) AS n FROM votes WHERE game_id=?").bind(g.id).first()
+    ]);
+    if((voted?.n||0)<(total?.n||0))return json({ok:true,submitted:true,voteCount:voted?.n||0,totalPlayers:total?.n||0,resolved:false});
+    const rows=tally.results||[], top=rows[0]?.votes||0, leaders=rows.filter(x=>x.votes===top);
+    if(leaders.length!==1){const result=await this.finishGame(g,"spies","tie",null);return json({ok:true,submitted:true,resolved:true,result})}
+    const outId=leaders[0].target_telegram_id;
+    const out=await this.env.LIMOO_SPY_DB.prepare("SELECT role FROM game_players WHERE game_id=? AND telegram_id=?").bind(g.id,outId).first();
+    if(out?.role==="spy"){
+      await this.env.LIMOO_SPY_DB.prepare("UPDATE games SET status='spy_guess',eliminated_telegram_id=? WHERE id=?").bind(outId,g.id).run();
+      return json({ok:true,submitted:true,resolved:true,nextPhase:"spy_guess",eliminatedPlayerId:outId});
+    }
+    const result=await this.finishGame(g,"spies","wrong_accusation",outId);
+    return json({ok:true,submitted:true,resolved:true,result});
+  }
+  async submitSpyGuess(code,actorId,body){
+    const g=await this.currentGame(code);if(!g||g.status!=="spy_guess")return json({error:"مرحله حدس جاسوس فعال نیست."},409);
+    if(g.spy_telegram_id!==actorId)return json({error:"فقط جاسوس می‌تواند کلمه را حدس بزند."},403);
+    const guess=normalizeGuess(body?.guess);if(guess.length<2||guess.length>80)return json({error:"حدس معتبر وارد کنید."},400);
+    const ok=guess===normalizeGuess(g.secret_word);
+    const result=await this.finishGame(g,ok?"spies":"civilians",ok?"spy_guessed_word":"spy_failed_guess",g.eliminated_telegram_id,guess);
+    return json({ok:true,resolved:true,result});
+  }
+
   async roomState(code, actorId) {
     const room = await this.env.LIMOO_SPY_DB.prepare(
       "SELECT id, host_telegram_id, status, mode, max_players, is_private, round_number, created_at, expires_at FROM rooms WHERE id = ?"
@@ -205,7 +302,7 @@ export default {
       } catch { return json({ error: "Could not save the game account." }, 503); }
     }
 
-    const match = url.pathname.match(/^\/api\/rooms\/([A-Z0-9]{6})(?:\/(join|ready|leave|state))?$/i);
+    const match = url.pathname.match(/^\/api\/rooms\/([A-Z0-9]{6})(?:\/(join|ready|leave|state|start|game|role|vote|guess))?$/i);
     if (url.pathname === "/api/rooms" && request.method === "POST") {
       const auth = await authenticate(request, env);
       if (auth.error) return auth.error;
@@ -234,7 +331,7 @@ export default {
       const action = match[2] || "state";
       const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
       const target = action === "state" ? "state" : action;
-      const method = action === "state" ? "GET" : "POST";
+      const method = (action === "state" || action === "game" || action === "role") ? "GET" : "POST";
       const internal = new URL(`https://room.internal/${code}/${target}`);
       internal.searchParams.set("actorId", auth.identity.id);
       return stub.fetch(new Request(internal, {
