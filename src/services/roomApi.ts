@@ -60,3 +60,20 @@ export function getRemoteRoom(code: string): Promise<RemoteRoom> {
 export function setRemoteReady(code: string, ready: boolean): Promise<RemoteRoom> {
   return requestRoom(`/api/rooms/${encodeURIComponent(code)}/ready`, 'POST', { ready });
 }
+
+export function leaveRemoteRoom(code: string): Promise<{ ok: boolean; left: boolean }> {
+  return requestRoomAction(`/api/rooms/${encodeURIComponent(code)}/leave`, {});
+}
+
+async function requestRoomAction(path: string, body: unknown): Promise<{ ok: boolean; left: boolean }> {
+  const initData = getTelegramInitData();
+  if (!initData) throw new Error('ورود امن فقط از داخل مینی‌اپ تلگرام امکان‌پذیر است.');
+  const response = await fetch(`${API_BASE}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': initData },
+    body: JSON.stringify(body),
+  });
+  const result = await response.json() as { ok?: boolean; left?: boolean; error?: string };
+  if (!response.ok || !result.ok) throw new Error(result.error || 'خروج از اتاق انجام نشد.');
+  return { ok: true, left: Boolean(result.left) };
+}
