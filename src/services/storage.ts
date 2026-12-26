@@ -1,7 +1,7 @@
 import type { AppSettings, UserProfile } from '../types/game';
 import { INITIAL_SETTINGS, INITIAL_USER_PROFILE } from './demoData';
 
-const PROFILE_KEY = 'limoo_spy_profile_v1';
+const PROFILE_KEY = 'limoo_spy_profile_v2';
 const profileKeyFor = (accountId?: string | null) =>
   accountId && /^\d+$/.test(accountId) ? `${PROFILE_KEY}_${accountId}` : PROFILE_KEY;
 const SETTINGS_KEY = 'limoo_spy_settings_v1';
