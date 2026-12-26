@@ -71,7 +71,7 @@ export function getTelegramContext(): TelegramContextInfo {
   const fullName = user ? [user.first_name, user.last_name].filter(Boolean).join(' ') : null;
 
   return {
-    isTelegram: true,
+    isTelegram: Boolean(tg.initData?.trim() && user?.id),
     telegramUserId: user?.id ? String(user.id) : null,
     platform: tg.platform ?? 'telegram',
     colorScheme: tg.colorScheme === 'light' ? 'light' : 'dark',
