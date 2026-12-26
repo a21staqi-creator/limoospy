@@ -328,16 +328,14 @@ async function telegramApi(env, method, payload) {
 
 function botHomeKeyboard(isAdmin = false) {
   const rows = [
-    [{ text: "💬 شروع گفت‌وگوی ناشناس", callback_data: "social:discover", style: "primary" }],
+    [{ text: "⚡ گفت‌وگوی سریع", callback_data: "social:quick", style: "primary" }],
+    [{ text: "👥 اتاق‌های گفتگو", callback_data: "social:discover", style: "success" }],
     [
-      { text: "🪩 کشف اتاق‌ها", callback_data: "social:discover" },
       { text: "👤 پروفایل من", callback_data: "profile" },
+      { text: "⚙️ تنظیمات", callback_data: "social:privacy" },
     ],
-    [
-      { text: "⚙️ حریم خصوصی", callback_data: "social:privacy" },
-      { text: "🆘 راهنما", callback_data: "social:help" },
-    ],
-    [{ text: "🎮 دنیای بازی‌ها", callback_data: "social:games", style: "success" }],
+    [{ text: "🎮 بازی‌های لیمو", callback_data: "social:games" }],
+    [{ text: "🆘 راهنما و پشتیبانی", callback_data: "social:help" }],
   ];
   if (isAdmin) rows.push([{ text: "🛡️ مدیریت LIMOO", callback_data: "admin:home", style: "danger" }]);
   return { inline_keyboard: rows };
@@ -350,8 +348,8 @@ function isBotOwner(env, userId) {
 async function sendBotHome(env, chatId, compact = false, userId = "") {
   const owner = isBotOwner(env, userId);
   const text = compact
-    ? "<b>🍋 LIMOO</b>  <code>COMMUNITY</code>\n\nبه فضای خودت خوش اومدی. از منوی پایین یک مسیر انتخاب کن."
-    : "<b>🍋 LIMOO COMMUNITY</b>\n<code>MEET • TALK • DISCOVER</code>\n\nیه جمع تازه برای گفت‌وگوهای موضوعی؛ با نام مستعار، بدون نمایش آیدی تلگرام.\n\n<blockquote>💬 گفت‌وگوها داخل همین ربات\n🪩 اتاق‌های موضوعی و جمع‌های فعال\n👤 پروفایل قابل تنظیم با آواتار\n🛡️ گزارش و کنترل حریم خصوصی</blockquote>\n\n<i>برای شروع، دکمه اصلی رو بزن.</i>";
+    ? "<b>🍋 LIMOO</b>  <code>YOUR COMMUNITY</code>\n\n<b>کجا بریم؟</b> گفت‌وگوی سریع یا انتخاب یک اتاق موضوعی."
+    : "<b>🍋 LIMOO</b>\n<code>━━━━━━━━━━━━━━━━</code>\n<b>یه جمع تازه، یه گفت‌وگوی تازه!</b>\n\n⚡ <b>گفت‌وگوی سریع</b>\nورود سریع به یکی از جمع‌های فعال و موضوعی.\n\n👥 <b>اتاق‌های گفتگو</b>\nموضوعت رو انتخاب کن و وارد جمع شو.\n\n👤 <b>پروفایل و تنظیمات</b>\nآواتار، نام مستعار و حریم خصوصی دست خودته.\n\n<code>━━━━━━━━━━━━━━━━</code>\n<i>ناشناس در جمع؛ با احترام و امنیت.</i>";
   await botSend(env, chatId, text, botHomeKeyboard(owner));
 }
 
@@ -575,6 +573,16 @@ async function ensureBotUser(env, from) {
   }
   return account;
 }
+async function socialQuickJoin(env,chatId,userId) {
+  await ensureBotUser(env,{id:userId});
+  const rooms=await env.LIMOO_SPY_DB.prepare(
+    "SELECT r.id FROM social_rooms r WHERE r.is_active=1 AND (SELECT COUNT(*) FROM social_memberships m WHERE m.room_id=r.id AND m.status='active') < r.max_members AND NOT EXISTS (SELECT 1 FROM social_memberships b WHERE b.room_id=r.id AND b.telegram_id=? AND b.status='banned') ORDER BY RANDOM() LIMIT 1"
+  ).bind(String(userId)).all();
+  const room=rooms.results?.[0];
+  if(!room) return botSend(env,chatId,"فعلاً جمع آزادی برای ورود سریع پیدا نشد. چند لحظه دیگه دوباره امتحان کن یا اتاق‌ها رو ببین.",{inline_keyboard:[[{text:"👥 دیدن اتاق‌ها",callback_data:"social:discover",style:"success"}],[{text:"🏠 منوی اصلی",callback_data:"home"}]]});
+  return socialJoinRoom(env,chatId,userId,Number(room.id));
+}
+
 async function sendSocialRooms(env, chatId, userId) {
   await ensureBotUser(env,{id:userId});
   const rooms = await env.LIMOO_SPY_DB.prepare("SELECT r.id,r.title,r.description,r.max_members,COUNT(CASE WHEN m.status='active' THEN 1 END) AS members FROM social_rooms r LEFT JOIN social_memberships m ON m.room_id=r.id WHERE r.is_active=1 GROUP BY r.id ORDER BY r.id").all();
@@ -640,6 +648,7 @@ async function handleSocialText(env,message,userId,text) {
 async function handleSocialCallback(env,chatId,userId,data) {
   const parts=data.split(":");
   const action=parts[1]||"";
+  if(action==="quick") return socialQuickJoin(env,chatId,userId);
   if(action==="discover") return sendSocialRooms(env,chatId,userId);
   if(action==="join") return socialJoinRoom(env,chatId,userId,Number(parts[2]));
   if(action==="leave") return socialLeaveRoom(env,chatId,userId);
