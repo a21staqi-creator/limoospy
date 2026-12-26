@@ -328,12 +328,11 @@ async function telegramApi(env, method, payload) {
 
 function botHomeKeyboard(isAdmin = false) {
   const rows = [
-    [{ text: "🎮 بازی جاسوس", callback_data: "game:create" }],
-    [{ text: "👤 پروفایل من", callback_data: "profile" }],
-    [
-      { text: "📜 قوانین", callback_data: "rules" },
-      { text: "❔ راهنما", callback_data: "help" },
-    ],
+    [{ text: "💬 گفت‌وگوی ناشناس", callback_data: "social:discover" }],
+    [{ text: "🪩 اتاق‌های موضوعی", callback_data: "social:discover" }],
+    [{ text: "👤 پروفایل من", callback_data: "profile" }, { text: "🏆 اعتبار من", callback_data: "social:profile" }],
+    [{ text: "⚙️ حریم خصوصی و امنیت", callback_data: "social:rules" }, { text: "🆘 راهنما", callback_data: "social:help" }],
+    [{ text: "🎮 بازی‌ها", callback_data: "social:games" }],
   ];
   if (isAdmin) rows.push([{ text: "🛡️ پنل مدیریت", callback_data: "admin:home" }]);
   return { inline_keyboard: rows };
@@ -346,20 +345,12 @@ function isBotOwner(env, userId) {
 async function sendBotHome(env, chatId, compact = false, userId = "") {
   const owner = isBotOwner(env, userId);
   const text = compact
-    ? "<b>LIMOO SPY</b>\nپرونده آماده است. برای ورود به میز عملیات، بازی را باز کن."
-    : "<b>🍋 LIMOO SPY</b>\n<code>TRUST NO ONE.</code>\n\nبه اتاق عملیات خوش آمدی.\nاینجا هر بازیکن رازی دارد و یک نفر حقیقت را پنهان می‌کند.\n\n🎭 نقش محرمانه بگیر، سرنخ‌ها را بررسی کن و جاسوس را پیدا کن.\n\n<i>آماده‌ای وارد بازی شوی؟</i>";
-  await telegramApi(env, "sendMessage", {
-    chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true,
-    reply_markup: botHomeKeyboard(owner),
+    ? "<b>🍋 LIMOO | خانه</b>\nاز جمع‌های موضوعی یا بازی‌ها شروع کن."
+    : "<b>🍋 به LIMOO خوش اومدی!</b>\n<code>YOUR SPACE. YOUR PACE.</code>\n\nاینجا می‌تونی با یک نام مستعار وارد جمع‌های موضوعی بشی، گفت‌وگو کنی و آدم‌های هم‌سلیقه پیدا کنی.\n\n🔒 هویت تلگرامت برای اعضای اتاق نمایش داده نمی‌شه.\n💬 چت داخل همین رباته؛ برای بازی هم Mini App جداگانه داریم.\n\n<b>از کجا شروع کنیم؟</b>";
+  await botSend(env, chatId, text, botHomeKeyboard(owner));
+  if (owner) await botSend(env, chatId, "🛡️ <b>دسترسی مدیر اصلی فعال است.</b>", {
+    inline_keyboard: [[{ text: "باز کردن پنل مدیریت", callback_data: "admin:home" }], [{ text: "صف گزارش‌های چت", callback_data: "social:moderation" }]]
   });
-  if (owner) {
-    await telegramApi(env, "sendMessage", {
-      chat_id: chatId,
-      text: "🛡️ <b>مالک اصلی شناسایی شد.</b>\nدسترسی مدیریت فقط به شناسه مالک ثبت‌شده محدود است.",
-      parse_mode: "HTML",
-      reply_markup: { inline_keyboard: [[{ text: "باز کردن پنل مدیریت", callback_data: "admin:home" }]] },
-    });
-  }
 }
 
 async function adminStats(env) {
@@ -413,14 +404,17 @@ async function botGetAccount(env, userId) {
 async function sendBotProfile(env, chatId, userId) {
   const account = await botGetAccount(env, userId);
   const stats = account ? await env.LIMOO_SPY_DB.prepare("SELECT games_played,games_won,xp FROM users WHERE telegram_id=?").bind(String(userId)).first() : null;
+  const social = await env.LIMOO_SPY_DB.prepare("SELECT COUNT(*) AS n FROM social_memberships WHERE telegram_id=? AND status='active'").bind(String(userId)).first().catch(() => ({n:0}));
   const played = Number(stats?.games_played || 0), won = Number(stats?.games_won || 0);
-  const body = `<b>👤 پروفایل مأمور</b>\n<code>LIMOO ID • VERIFIED</code>\n\nنام نمایشی: <b>${escapeHtml(account?.display_name || "انتخاب نشده")}</b>\nتجربه: <b>${Number(stats?.xp || 0)} XP</b>\nبازی‌ها: <b>${played}</b>  |  بردها: <b>${won}</b>\n\nاز منوی زیر برای مدیریت حساب استفاده کن.`;
+  const body = `<b>👤 پروفایل LIMOO</b>\n<code>PRIVATE IDENTITY • VERIFIED</code>\n\nنام مستعار: <b>${escapeHtml(account?.display_name || "در حال ساخت")}</b>\nاتاق‌های فعال: <b>${Number(social?.n || 0)}</b>\nسطح تجربه بازی: <b>${Number(stats?.xp || 0)} XP</b>\nبازی‌ها: <b>${played}</b>  |  بردها: <b>${won}</b>\n\nاطلاعات حساب تلگرامت برای اعضای اتاق نمایش داده نمی‌شه.`;
   return botSend(env, chatId, body, { inline_keyboard: [
-    [{ text: "✏️ تغییر نام نمایشی", callback_data: "profile:name" }],
-    [{ text: "📊 آمار بازی", callback_data: "profile:stats" }],
+    [{ text: "✏️ تغییر نام مستعار", callback_data: "social:name" }],
+    [{ text: "💬 پیدا کردن اتاق", callback_data: "social:discover" }],
+    [{ text: "🔒 حریم خصوصی و قوانین", callback_data: "social:rules" }],
     [{ text: "↩️ منوی اصلی", callback_data: "home" }],
   ] });
 }
+
 async function botSend(env, chatId, text, replyMarkup = undefined) {
   return telegramApi(env, "sendMessage", {
     chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true,
@@ -555,6 +549,133 @@ async function handleBotGameAction(env, chatId, userId, action, code, extra = ""
   }
 }
 
+
+function socialAlias() {
+  const bytes = crypto.getRandomValues(new Uint8Array(2));
+  return "لیمو-" + [...bytes].map(x => (x % 36).toString(36)).join("").toUpperCase();
+}
+async function ensureBotUser(env, from) {
+  const id = String(from.id), now = Math.floor(Date.now()/1000);
+  let account = await botGetAccount(env, id);
+  if (!account) {
+    const alias = socialAlias();
+    await env.LIMOO_SPY_DB.prepare("INSERT OR IGNORE INTO users (telegram_id,username,first_name,display_name,created_at,updated_at) VALUES (?, ?, NULL, ?, ?, ?)")
+      .bind(id, from.username || null, alias, now, now).run();
+    account = await botGetAccount(env, id);
+  } else if (from.username && from.username !== account.username) {
+    await env.LIMOO_SPY_DB.prepare("UPDATE users SET username=?,updated_at=? WHERE telegram_id=?").bind(from.username,now,id).run();
+  }
+  return account;
+}
+async function sendSocialRooms(env, chatId, userId) {
+  await ensureBotUser(env,{id:userId});
+  const rooms = await env.LIMOO_SPY_DB.prepare("SELECT r.id,r.title,r.description,r.max_members,COUNT(CASE WHEN m.status='active' THEN 1 END) AS members FROM social_rooms r LEFT JOIN social_memberships m ON m.room_id=r.id WHERE r.is_active=1 GROUP BY r.id ORDER BY r.id").all();
+  const rows = (rooms.results || []).map(r => [{text:`💬 ${r.title} · ${r.members}/${r.max_members}`,callback_data:`social:join:${r.id}`}]);
+  rows.push([{text:"📜 قوانین اتاق‌ها",callback_data:"social:rules"}],[{text:"↩️ منوی اصلی",callback_data:"home"}]);
+  const details=(rooms.results||[]).map(r=>`• <b>${escapeHtml(r.title)}</b> — ${escapeHtml(r.description)}`).join("\n");
+  return botSend(env,chatId,`<b>🪩 اتاق‌های LIMOO</b>\nجمع موردعلاقه‌ات رو انتخاب کن. گفت‌وگوها گروهی و با نام مستعار انجام می‌شن.\n\n${details || "فعلاً اتاقی در دسترس نیست."}\n\n<text></text>برای ورود روی نام اتاق بزن.`,{inline_keyboard:rows});
+}
+async function socialJoinRoom(env,chatId,userId,roomId) {
+  const room=await env.LIMOO_SPY_DB.prepare("SELECT * FROM social_rooms WHERE id=? AND is_active=1").bind(roomId).first();
+  if(!room) return botSend(env,chatId,"این اتاق در دسترس نیست.",{inline_keyboard:[[{text:"دیدن اتاق‌ها",callback_data:"social:discover"}]]});
+  await ensureBotUser(env,{id:userId});
+  const current=await env.LIMOO_SPY_DB.prepare("SELECT status FROM social_memberships WHERE room_id=? AND telegram_id=?").bind(roomId,String(userId)).first();
+  if(current?.status==="banned") return botSend(env,chatId,"دسترسی شما به این اتاق محدود شده است.");
+  const count=await env.LIMOO_SPY_DB.prepare("SELECT COUNT(*) AS n FROM social_memberships WHERE room_id=? AND status='active'").bind(roomId).first();
+  if(!current || current.status!=="active") {
+    if(Number(count?.n||0)>=Number(room.max_members)) return botSend(env,chatId,"ظرفیت این اتاق تکمیل شده؛ یک اتاق دیگه رو امتحان کن.");
+    const now=Math.floor(Date.now()/1000);
+    await env.LIMOO_SPY_DB.prepare("UPDATE social_memberships SET status='left' WHERE telegram_id=? AND status='active'").bind(String(userId)).run();
+    await env.LIMOO_SPY_DB.prepare("INSERT INTO social_memberships(room_id,telegram_id,status,joined_at,last_message_at,muted_until) VALUES (?,?,'active',?,0,0) ON CONFLICT(room_id,telegram_id) DO UPDATE SET status='active',joined_at=excluded.joined_at,last_message_at=0,muted_until=0")
+      .bind(roomId,String(userId),now).run();
+  }
+  const account=await botGetAccount(env,userId);
+  const history=await env.LIMOO_SPY_DB.prepare("SELECT display_name,body,created_at FROM social_messages WHERE room_id=? AND status='visible' ORDER BY created_at DESC LIMIT 8").bind(roomId).all();
+  const transcript=(history.results||[]).reverse().map(m=>`<b>${escapeHtml(m.display_name)}</b>: ${escapeHtml(m.body)}`).join("\n");
+  return botSend(env,chatId,`<b>💬 وارد ${escapeHtml(room.title)} شدی</b>\nنام نمایشی تو: <b>${escapeHtml(account?.display_name||"لیمو")}</b>\n\n${transcript || "هنوز گفت‌وگویی شروع نشده؛ اولین پیام رو تو بفرست."}\n\n< i>پیام متنی‌ات رو همین‌جا ارسال کن؛ برای همه اعضای فعال اتاق نمایش داده می‌شه.</i>`,{inline_keyboard:[
+    [{text:"🚪 خروج از اتاق",callback_data:"social:leave"},{text:"🔕 بی‌صدا / فعال",callback_data:"social:mute"}],
+    [{text:"🚩 قوانین و گزارش",callback_data:"social:rules"},{text:"🪩 اتاق‌های دیگر",callback_data:"social:discover"}],
+  ]});
+}
+async function socialLeaveRoom(env,chatId,userId) {
+  const r=await env.LIMOO_SPY_DB.prepare("UPDATE social_memberships SET status='left' WHERE telegram_id=? AND status='active'").bind(String(userId)).run();
+  return botSend(env,chatId,r.meta?.changes?"از اتاق خارج شدی. هر زمان بخوای می‌تونی دوباره وارد جمع بشی.":"الان عضو اتاق فعالی نیستی.",{inline_keyboard:[[{text:"🪩 دیدن اتاق‌ها",callback_data:"social:discover"}],[{text:"🏠 خانه",callback_data:"home"}]]});
+}
+function socialUnsafeText(text) {
+  if (text.length<1 || text.length>400) return "پیام باید بین ۱ تا ۴۰۰ نویسه باشه.";
+  if (/https?:\/\/|www\.|t\.me\/|telegram\.me|@[A-Za-z0-9_]{4,}|(?:\+?\d[\d\s().-]{7,}\d)/i.test(text)) return "برای حفظ حریم خصوصی، ارسال لینک، آیدی و شماره تماس در اتاق‌ها مجاز نیست.";
+  if (/(شماره|آیدی|ایدی|اینستا|تلگرام|واتساپ).{0,25}(بده|بدم|پیام بده|دایرکت|تماس)/i.test(text)) return "در اتاق عمومی درخواست اطلاعات تماس یا انتقال گفتگو به بیرون مجاز نیست.";
+  return "";
+}
+async function handleSocialText(env,message,userId,text) {
+  const active=await env.LIMOO_SPY_DB.prepare("SELECT m.room_id,m.last_message_at,m.muted_until,r.title FROM social_memberships m JOIN social_rooms r ON r.id=m.room_id WHERE m.telegram_id=? AND m.status='active' ORDER BY m.joined_at DESC LIMIT 1").bind(String(userId)).first();
+  if(!active) return botSend(env,message.chat.id,"برای ارسال پیام، اول وارد یکی از اتاق‌های موضوعی شو.",{inline_keyboard:[[{text:"💬 انتخاب اتاق",callback_data:"social:discover"}]]});
+  const clean=text.replace(/[\u0000-\u001F\u007F]/g,"").trim();
+  const unsafe=socialUnsafeText(clean);
+  if(unsafe) return botSend(env,message.chat.id,`⚠️ ${unsafe}`);
+  const now=Math.floor(Date.now()/1000);
+  if(now-Number(active.last_message_at||0)<3) return botSend(env,message.chat.id,"برای جلوگیری از شلوغی، بین پیام‌ها چند ثانیه فاصله بذار.");
+  const account=await botGetAccount(env,userId);
+  if(!account) return botSend(env,message.chat.id,"حساب کاربری آماده نیست؛ دوباره /start رو بزن.");
+  const id=crypto.randomUUID();
+  await env.LIMOO_SPY_DB.prepare("INSERT INTO social_messages(id,room_id,sender_telegram_id,display_name,body,status,created_at) VALUES (?,?,?,?,?,'visible',?)")
+    .bind(id,active.room_id,String(userId),account.display_name,clean,now).run();
+  await env.LIMOO_SPY_DB.prepare("UPDATE social_memberships SET last_message_at=? WHERE room_id=? AND telegram_id=?").bind(now,active.room_id,String(userId)).run();
+  const recipients=await env.LIMOO_SPY_DB.prepare("SELECT m.telegram_id FROM social_memberships m WHERE m.room_id=? AND m.status='active' AND m.telegram_id<>? AND m.muted_until<? AND NOT EXISTS (SELECT 1 FROM social_blocks b WHERE b.blocker_telegram_id=m.telegram_id AND b.blocked_telegram_id=?) AND NOT EXISTS (SELECT 1 FROM social_blocks b WHERE b.blocker_telegram_id=? AND b.blocked_telegram_id=m.telegram_id)").bind(active.room_id,String(userId),now,String(userId),String(userId)).all();
+  const markup={inline_keyboard:[[{text:"🚩 گزارش پیام",callback_data:`social:report:${id}`},{text:"⛔ مسدودکردن فرستنده",callback_data:`social:block:${userId}`}]]};
+  await Promise.all((recipients.results||[]).map(r=>botSend(env,r.telegram_id,`<b>${escapeHtml(account.display_name)}</b> · <i>${escapeHtml(active.title)}</i>\n${escapeHtml(clean)}`,markup)));
+  return botSend(env,message.chat.id,"<badge> </badge>پیامت به اعضای فعال اتاق ارسال شد.",{inline_keyboard:[
+    [{text:"🚪 خروج",callback_data:"social:leave"},{text:"🔕 بی‌صدا",callback_data:"social:mute"}],
+    [{text:"🪩 اتاق‌ها",callback_data:"social:discover"}],
+  ]});
+}
+async function handleSocialCallback(env,chatId,userId,data) {
+  const parts=data.split(":");
+  const action=parts[1]||"";
+  if(action==="discover") return sendSocialRooms(env,chatId,userId);
+  if(action==="join") return socialJoinRoom(env,chatId,userId,Number(parts[2]));
+  if(action==="leave") return socialLeaveRoom(env,chatId,userId);
+  if(action==="rules") return botSend(env,chatId,"<b>🔒 قوانین گفت‌وگوی LIMOO</b>\n۱. هویت واقعی، شماره، آیدی و لینک شخصی را منتشر نکن.\n۲. ارسال لینک، فایل، تصویر، صدا و اطلاعات تماس در اتاق‌ها غیرفعال است.\n۳. احترام و گفت‌وگوی سالم الزامی است.\n۴. پیام نامناسب را گزارش یا فرستنده را مسدود کن.\n۵. مدیران می‌توانند محتوای گزارش‌شده را بررسی و حذف کنند.\n\nنام مستعار به معنی تضمین امنیت کامل نیست؛ اطلاعات شخصی‌ات را به اشتراک نگذار.",{inline_keyboard:[[{text:"🪩 انتخاب اتاق",callback_data:"social:discover"}],[{text:"🏠 خانه",callback_data:"home"}]]});
+  if(action==="help") return botSend(env,chatId,"<b>🆘 راهنمای LIMOO</b>\nبرای گفتگو، اتاق موضوعی انتخاب کن و پیام متنی‌ات را همین‌جا بفرست. کنترل خروج، بی‌صداکردن و گزارش همیشه در دسترس است.",{inline_keyboard:[[{text:"انتخاب اتاق",callback_data:"social:discover"}],[{text:"پروفایل",callback_data:"profile"}]]});
+  if(action==="profile") return sendBotProfile(env,chatId,userId);
+  if(action==="name") return botSend(env,chatId,"✍️ <b>نام مستعار LIMOO</b>\nنامی ۲ تا ۲۴ نویسه‌ای بفرست. نام واقعی تلگرامت نمایش داده نمی‌شه.",{force_reply:true,selective:true,input_field_placeholder:"نام مستعار جدید"});
+  if(action==="mute") {
+    const m=await env.LIMOO_SPY_DB.prepare("SELECT room_id,muted_until FROM social_memberships WHERE telegram_id=? AND status='active' ORDER BY joined_at DESC LIMIT 1").bind(String(userId)).first();
+    if(!m) return botSend(env,chatId,"اول وارد یک اتاق شو.");
+    const now=Math.floor(Date.now()/1000), muted=Number(m.muted_until||0)>now;
+    await env.LIMOO_SPY_DB.prepare("UPDATE social_memberships SET muted_until=? WHERE room_id=? AND telegram_id=?").bind(muted?0:now+86400,m.room_id,String(userId)).run();
+    return botSend(env,chatId,muted?"اعلان‌های اتاق دوباره فعال شد.":"اعلان‌های اتاق برای ۲۴ ساعت بی‌صدا شد.");
+  }
+  if(action==="report") {
+    const msg=await env.LIMOO_SPY_DB.prepare("SELECT id,room_id,sender_telegram_id FROM social_messages WHERE id=? AND status='visible'").bind(parts[2]||"").first();
+    if(!msg || msg.sender_telegram_id===String(userId)) return botSend(env,chatId,"این پیام قابل گزارش نیست.");
+    const member=await env.LIMOO_SPY_DB.prepare("SELECT 1 AS ok FROM social_memberships WHERE room_id=? AND telegram_id=? AND status='active'").bind(msg.room_id,String(userId)).first();
+    if(!member) return botSend(env,chatId,"برای گزارش باید عضو همان اتاق باشی.");
+    await env.LIMOO_SPY_DB.prepare("INSERT INTO social_reports(id,reporter_telegram_id,reported_telegram_id,message_id,reason,status,created_at) VALUES (?,?,?,?,?,'pending',?)").bind(crypto.randomUUID(),String(userId),msg.sender_telegram_id,msg.id,"user_report",Math.floor(Date.now()/1000)).run();
+    return botSend(env,chatId,"گزارش ثبت شد و برای بررسی مدیران در صف قرار گرفت. ممنون که به امن‌ترشدن فضا کمک می‌کنی.");
+  }
+  if(action==="block") {
+    const target=String(parts[2]||"");
+    if(!/^\d{1,20}$/.test(target)||target===String(userId)) return botSend(env,chatId,"امکان مسدودکردن این حساب وجود نداره.");
+    await env.LIMOO_SPY_DB.prepare("INSERT OR IGNORE INTO social_blocks(blocker_telegram_id,blocked_telegram_id,created_at) VALUES (?,?,?)").bind(String(userId),target,Math.floor(Date.now()/1000)).run();
+    return botSend(env,chatId,"این کاربر برای تو مسدود شد؛ پیام‌های دو طرف به یکدیگر نمایش داده نمی‌شه.");
+  }
+  if(action==="games") return botSend(env,chatId,"<b>🎮 فضای بازی‌های LIMOO</b>\nMini App فقط برای بازی‌هاست؛ گفت‌وگوی ناشناس همین‌جا در ربات انجام می‌شه.",{inline_keyboard:[[{text:"🚀 ورود به Mini App بازی‌ها",web_app:{url:`${(env.MINI_APP_URL||"https://limoo-spy-game.pages.dev").replace(/\/$/,"")}/?autostart=1`}}],[{text:"↩️ خانه",callback_data:"home"}]]});
+  if(action==="moderation") {
+    if(!isBotOwner(env,userId)) return botSend(env,chatId,"این بخش فقط برای مدیر اصلی فعاله.");
+    const q=await env.LIMOO_SPY_DB.prepare("SELECT r.id,r.message_id,r.reported_telegram_id,r.created_at,m.display_name,m.body FROM social_reports r JOIN social_messages m ON m.id=r.message_id WHERE r.status='pending' ORDER BY r.created_at ASC LIMIT 10").all();
+    if(!q.results?.length) return botSend(env,chatId,"<b>🛡️ صف گزارش‌ها</b>\nگزارش در انتظار بررسی وجود نداره.");
+    for(const x of q.results) await botSend(env,chatId,`<b>گزارش پیام</b>\nفرستنده: ${escapeHtml(x.display_name)}\nمتن: ${escapeHtml(x.body)}`,{inline_keyboard:[[{text:"🗑️ حذف پیام و رسیدگی",callback_data:`social:modhide:${x.message_id}`}]]});
+    return;
+  }
+  if(action==="modhide") {
+    if(!isBotOwner(env,userId)) return botSend(env,chatId,"دسترسی غیرمجاز.");
+    await env.LIMOO_SPY_DB.prepare("UPDATE social_messages SET status='hidden' WHERE id=?").bind(parts[2]||"").run();
+    await env.LIMOO_SPY_DB.prepare("UPDATE social_reports SET status='actioned',reviewed_at=? WHERE message_id=? AND status='pending'").bind(Math.floor(Date.now()/1000),parts[2]||"").run();
+    return botSend(env,chatId,"پیام از تاریخچه اتاق حذف و گزارش رسیدگی شد.");
+  }
+}
+
 async function handleTelegramBotUpdate(update, env) {
   if (update?.callback_query) {
     const query = update.callback_query;
@@ -574,6 +695,7 @@ async function handleTelegramBotUpdate(update, env) {
         return handleBotGameAction(env, chatId, userId, action, code);
       }
     }
+    if (data.startsWith("social:")) return handleSocialCallback(env, chatId, userId, data);
     if (data === "profile") return sendBotProfile(env, chatId, userId);
     if (data === "profile:name") {
       return botSend(env, chatId, "✍️ نام نمایشی جدید\nنامی بین ۲ تا ۲۴ نویسه بفرست. این نام برای دیگر بازیکنان نمایش داده می‌شود؛ نام واقعی تلگرامت عمومی نمی‌شود.", {
@@ -623,88 +745,75 @@ async function handleTelegramBotUpdate(update, env) {
   const message = update?.message;
   if (!message || message.chat?.type !== "private" || message.from?.is_bot) return;
   const text = typeof message.text === "string" ? message.text.trim() : "";
-  if (message.reply_to_message?.text?.startsWith("✍️ نام نمایشی جدید")) {
-    const displayName = text.replace(/[\u0000-\u001F\u007F]/g, "").trim().slice(0, 24);
-    if (displayName.length < 2) return botSend(env, message.chat.id, "نام باید حداقل ۲ نویسه باشد. دوباره از دکمه تغییر نام استفاده کن.");
-    const now = Math.floor(Date.now() / 1000);
-    await env.LIMOO_SPY_DB.prepare("INSERT INTO users (telegram_id,username,first_name,display_name,created_at,updated_at) VALUES (?, ?, NULL, ?, ?, ?) ON CONFLICT(telegram_id) DO UPDATE SET username=excluded.username,display_name=excluded.display_name,updated_at=excluded.updated_at").bind(String(userId), message.from.username || null, displayName, now, now).run();
-    await botSend(env, message.chat.id, `<b>✅ نام نمایشی به‌روزرسانی شد</b>\nنام جدید: <b>${escapeHtml(displayName)}</b>`);
-    return sendBotProfile(env, message.chat.id, userId);
-  }
-  const command = text.split(/\s+/, 1)[0].split("@")[0].toLowerCase();
   const userId = message.from.id;
   const args = text.split(/\s+/);
+  const command = (args[0] || "").split("@")[0].toLowerCase();
   const arg1 = args[1] || "";
   const rest = args.slice(2).join(" ").trim();
+
+  if (message.reply_to_message?.text?.startsWith("✍️ نام مستعار LIMOO")) {
+    const displayName=text.replace(/[\u0000-\u001F\u007F]/g,"").trim().slice(0,24);
+    if(displayName.length<2) return botSend(env,message.chat.id,"نام مستعار باید حداقل ۲ نویسه داشته باشه. دوباره تلاش کن.");
+    const now=Math.floor(Date.now()/1000);
+    await ensureBotUser(env,message.from);
+    await env.LIMOO_SPY_DB.prepare("UPDATE users SET display_name=?,updated_at=? WHERE telegram_id=?").bind(displayName,now,String(userId)).run();
+    await botSend(env,message.chat.id,`✅ نام مستعارت به <b>${escapeHtml(displayName)}</b> تغییر کرد.`);
+    return sendBotProfile(env,message.chat.id,userId);
+  }
+  if (message.reply_to_message?.text?.startsWith("✍️ نام نمایشی جدید")) {
+    const displayName=text.replace(/[\u0000-\u001F\u007F]/g,"").trim().slice(0,24);
+    if(displayName.length<2) return botSend(env,message.chat.id,"نام باید حداقل ۲ نویسه باشه.");
+    const now=Math.floor(Date.now()/1000);
+    await ensureBotUser(env,message.from);
+    await env.LIMOO_SPY_DB.prepare("UPDATE users SET display_name=?,updated_at=? WHERE telegram_id=?").bind(displayName,now,String(userId)).run();
+    return sendBotProfile(env,message.chat.id,userId);
+  }
+
+  if (["/start","/menu","/home"].includes(command)) {
+    await ensureBotUser(env,message.from);
+    return sendBotHome(env,message.chat.id,false,userId);
+  }
+  if (command === "/social" || command === "/rooms") return sendSocialRooms(env,message.chat.id,userId);
+  if (command === "/profile") { await ensureBotUser(env,message.from); return sendBotProfile(env,message.chat.id,userId); }
+  if (command === "/moderation") return handleSocialCallback(env,message.chat.id,userId,"social:moderation");
+  if (command === "/admin") {
+    if(!isBotOwner(env,userId)) return botSend(env,message.chat.id,"⛔ این بخش فقط برای مدیر اصلی فعاله.");
+    return sendAdminPanel(env,message.chat.id);
+  }
   if (command === "/name") {
-    const displayName = args.slice(1).join(" ").replace(/[\u0000-\u001F\u007F]/g, "").trim().slice(0, 24);
-    if (displayName.length < 2) return botSend(env, message.chat.id, "نام نمایشی باید بین ۲ تا ۲۴ نویسه باشد.\nنمونه: <code>/name مأمور لیمو</code>");
-    const now = Math.floor(Date.now() / 1000);
-    await env.LIMOO_SPY_DB.prepare(
-      "INSERT INTO users (telegram_id, username, first_name, display_name, created_at, updated_at) VALUES (?, ?, NULL, ?, ?, ?) ON CONFLICT(telegram_id) DO UPDATE SET username=excluded.username, display_name=excluded.display_name, updated_at=excluded.updated_at"
-    ).bind(String(userId), message.from.username || null, displayName, now, now).run();
-    return botSend(env, message.chat.id, `<b>✅ حساب واقعی فعال شد</b>\nنام مأمور: <b>${escapeHtml(displayName)}</b>\nشناسه تلگرام به حساب بازی متصل شد. حالا می‌توانی از <code>/create</code> یا <code>/join CODE</code> استفاده کنی.`);
+    const displayName=args.slice(1).join(" ").replace(/[\u0000-\u001F\u007F]/g,"").trim().slice(0,24);
+    if(displayName.length<2) return botSend(env,message.chat.id,"نام باید بین ۲ تا ۲۴ نویسه باشه.");
+    await ensureBotUser(env,message.from);
+    await env.LIMOO_SPY_DB.prepare("UPDATE users SET display_name=?,updated_at=? WHERE telegram_id=?").bind(displayName,Math.floor(Date.now()/1000),String(userId)).run();
+    return botSend(env,message.chat.id,"✅ نام مستعارت ذخیره شد.",{inline_keyboard:[[{text:"👤 پروفایل",callback_data:"profile"}]]});
   }
-  if (["/start", "/play", "/menu"].includes(command)) {
-    const account = await botGetAccount(env, userId);
-    if (!account?.display_name) {
-      await botSend(env, message.chat.id, "🍋 <b>به LIMOO SPY خوش آمدی</b>\nبرای ساخت حساب، از دکمه «پروفایل من» در منوی پایین استفاده کن و گزینه «تغییر نام نمایشی» را بزن.\n\nبعد از آن می‌توانی هم از همین ربات و هم از Mini App با یک حساب و یک اتاق بازی کنی.");
-    }
-    await sendBotHome(env, message.chat.id, command === "/play", userId);
-  } else if (command === "/admin") {
-    if (!isBotOwner(env, userId)) {
-      await telegramApi(env, "sendMessage", { chat_id: message.chat.id, text: "⛔ این بخش فقط برای مدیر اصلی فعال است." });
-      return;
-    }
-    await sendAdminPanel(env, message.chat.id);
-  } else if (command === "/create") {
-    await handleBotGameAction(env, message.chat.id, userId, "create", "");
-  } else if (command === "/join") {
-    await handleBotGameAction(env, message.chat.id, userId, "join", arg1);
-  } else if (command === "/ready") {
-    await handleBotGameAction(env, message.chat.id, userId, "ready", arg1);
-  } else if (command === "/startgame") {
-    await handleBotGameAction(env, message.chat.id, userId, "begin", arg1);
-  } else if (command === "/status") {
-    await handleBotGameAction(env, message.chat.id, userId, "status", arg1);
-  } else if (command === "/role") {
-    await handleBotGameAction(env, message.chat.id, userId, "role", arg1);
-  } else if (command === "/vote") {
-    await handleBotGameAction(env, message.chat.id, userId, "vote", arg1);
-  } else if (command === "/guess") {
-    await handleBotGameAction(env, message.chat.id, userId, "guess", arg1, rest);
-  } else if (command === "/say") {
-    await handleBotGameAction(env, message.chat.id, userId, "say", arg1, rest);
-  } else if (command === "/ask") {
-    await handleBotGameAction(env, message.chat.id, userId, "ask", arg1, rest);
-  } else if (command === "/chat") {
-    await handleBotGameAction(env, message.chat.id, userId, "chat", arg1);
-  } else if (command === "/help") {
-    await telegramApi(env, "sendMessage", {
-      chat_id: message.chat.id,
-      text: "<b>🕵️ راهنمای LIMOO SPY</b>\nبازی هم از داخل همین ربات و هم از Mini App قابل انجام است. برای ساخت اتاق <code>/create</code>، ورود با کد <code>/join CODE</code> و دیدن همه فرمان‌ها <code>/help</code> را بزن.",
-      parse_mode: "HTML",
-      reply_markup: botHomeKeyboard(env.MINI_APP_URL || "https://limoo-spy-game.pages.dev", isBotOwner(env, userId)),
-    });
-  } else if (command === "/rules") {
-    await telegramApi(env, "sendMessage", {
-      chat_id: message.chat.id,
-      text: "<b>📜 قوانین کوتاه</b>\nحداقل ۴ نفر وارد اتاق می‌شوند. سرور نقش‌ها را مخفیانه تقسیم می‌کند. با گفت‌وگو و رأی‌گیری، جاسوس را پیدا کنید؛ اما اگر شناسایی شد، هنوز می‌تواند با حدس کلمه برنده شود.",
-      parse_mode: "HTML",
-      reply_markup: botHomeKeyboard(env.MINI_APP_URL || "https://limoo-spy-game.pages.dev", isBotOwner(env, userId)),
-    });
-  } else if (command === "/app") {
-    const appUrl = `${(env.MINI_APP_URL || "https://limoo-spy-game.pages.dev").replace(/\\/$/, "")}/?autostart=1`;
-    return botSend(env, message.chat.id, "<b>🍋 LIMOO | فضای اصلی</b>\nبرای باز کردن محیط کامل، دکمه زیر را بزن.", { inline_keyboard: [[{ text: "🚀 باز کردن فضای اصلی", web_app: { url: appUrl } }]] });
-  } else if (command === "/profile") {
-    return sendBotProfile(env, message.chat.id, userId);
-  } else {
-    await telegramApi(env, "sendMessage", {
-      chat_id: message.chat.id,
-      text: "پیامت دریافت شد. برای ادامه عملیات از منوی LIMOO SPY استفاده کن.",
-      reply_markup: botHomeKeyboard(env.MINI_APP_URL || "https://limoo-spy-game.pages.dev", isBotOwner(env, userId)),
-    });
+  if (command === "/play" || command === "/games" || command === "/app") {
+    const appUrl=`${(env.MINI_APP_URL||"https://limoo-spy-game.pages.dev").replace(/\/$/,"")}/?autostart=1`;
+    return botSend(env,message.chat.id,"<b>🎮 LIMOO | بازی‌ها</b>\nچت ناشناس داخل همین رباته؛ Mini App مخصوص بازی‌هاست.",{inline_keyboard:[[{text:"🚀 باز کردن Mini App بازی‌ها",web_app:{url:appUrl}}],[{text:"↩️ منوی اصلی",callback_data:"home"}]]});
   }
+  if (command === "/help") return botSend(env,message.chat.id,"<b>🆘 راهنمای LIMOO</b>\nبرای گفتگو، اتاق موضوعی انتخاب کن و پیام متنی‌ات رو همین‌جا بفرست. برای بازی‌ها از بخش جداگانه Mini App استفاده کن.",{inline_keyboard:[[{text:"💬 انتخاب اتاق",callback_data:"social:discover"}],[{text:"🎮 بازی‌ها",callback_data:"social:games"}]]});
+  if (command === "/rules") return handleSocialCallback(env,message.chat.id,userId,"social:rules");
+
+  // Existing Spy game commands remain available; the game stays secondary to bot-native chat.
+  if (command === "/create") return handleBotGameAction(env,message.chat.id,userId,"create","");
+  if (command === "/join") return handleBotGameAction(env,message.chat.id,userId,"join",arg1);
+  if (command === "/ready") return handleBotGameAction(env,message.chat.id,userId,"ready",arg1);
+  if (command === "/startgame") return handleBotGameAction(env,message.chat.id,userId,"begin",arg1);
+  if (command === "/status") return handleBotGameAction(env,message.chat.id,userId,"status",arg1);
+  if (command === "/role") return handleBotGameAction(env,message.chat.id,userId,"role",arg1);
+  if (command === "/vote") return handleBotGameAction(env,message.chat.id,userId,"vote",arg1);
+  if (command === "/guess") return handleBotGameAction(env,message.chat.id,userId,"guess",arg1,rest);
+  if (command === "/say") return handleBotGameAction(env,message.chat.id,userId,"say",arg1,rest);
+  if (command === "/ask") return handleBotGameAction(env,message.chat.id,userId,"ask",arg1,rest);
+  if (command === "/chat") return handleBotGameAction(env,message.chat.id,userId,"chat",arg1);
+  if (command.startsWith("/")) return botSend(env,message.chat.id,"این دستور رو نمی‌شناسم. از منوی LIMOO استفاده کن.",{inline_keyboard:[[{text:"🏠 منوی اصلی",callback_data:"home"}]]});
+  if (typeof message.text !== "string") {
+    const active=await env.LIMOO_SPY_DB.prepare("SELECT 1 AS ok FROM social_memberships WHERE telegram_id=? AND status='active'").bind(String(userId)).first().catch(()=>null);
+    if(active) return botSend(env,message.chat.id,"فعلاً فقط پیام متنی در اتاق‌ها فعاله؛ عکس، فایل، صدا و ویدیو پذیرفته نمی‌شن.");
+    return;
+  }
+  await ensureBotUser(env,message.from);
+  return handleSocialText(env,message,userId,text);
 }
 
 export default {
