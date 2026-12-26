@@ -573,7 +573,7 @@ async function sendSocialRooms(env, chatId, userId) {
   const rows = (rooms.results || []).map(r => [{text:`💬 ${r.title} · ${r.members}/${r.max_members}`,callback_data:`social:join:${r.id}`}]);
   rows.push([{text:"📜 قوانین اتاق‌ها",callback_data:"social:rules"}],[{text:"↩️ منوی اصلی",callback_data:"home"}]);
   const details=(rooms.results||[]).map(r=>`• <b>${escapeHtml(r.title)}</b> — ${escapeHtml(r.description)}`).join("\n");
-  return botSend(env,chatId,`<b>🪩 اتاق‌های LIMOO</b>\nجمع موردعلاقه‌ات رو انتخاب کن. گفت‌وگوها گروهی و با نام مستعار انجام می‌شن.\n\n${details || "فعلاً اتاقی در دسترس نیست."}\n\n<text></text>برای ورود روی نام اتاق بزن.`,{inline_keyboard:rows});
+  return botSend(env,chatId,`<b>🪩 اتاق‌های LIMOO</b>\nجمع موردعلاقه‌ات رو انتخاب کن. گفت‌وگوها گروهی و با نام مستعار انجام می‌شن.\n\n${details || "فعلاً اتاقی در دسترس نیست."}\n\nبرای ورود روی نام اتاق بزن.`,{inline_keyboard:rows});
 }
 async function socialJoinRoom(env,chatId,userId,roomId) {
   const room=await env.LIMOO_SPY_DB.prepare("SELECT * FROM social_rooms WHERE id=? AND is_active=1").bind(roomId).first();
@@ -592,7 +592,7 @@ async function socialJoinRoom(env,chatId,userId,roomId) {
   const account=await botGetAccount(env,userId);
   const history=await env.LIMOO_SPY_DB.prepare("SELECT display_name,body,created_at FROM social_messages WHERE room_id=? AND status='visible' ORDER BY created_at DESC LIMIT 8").bind(roomId).all();
   const transcript=(history.results||[]).reverse().map(m=>`<b>${escapeHtml(m.display_name)}</b>: ${escapeHtml(m.body)}`).join("\n");
-  return botSend(env,chatId,`<b>💬 وارد ${escapeHtml(room.title)} شدی</b>\nنام نمایشی تو: <b>${escapeHtml(account?.display_name||"لیمو")}</b>\n\n${transcript || "هنوز گفت‌وگویی شروع نشده؛ اولین پیام رو تو بفرست."}\n\n< i>پیام متنی‌ات رو همین‌جا ارسال کن؛ برای همه اعضای فعال اتاق نمایش داده می‌شه.</i>`,{inline_keyboard:[
+  return botSend(env,chatId,`<b>💬 وارد ${escapeHtml(room.title)} شدی</b>\nنام نمایشی تو: <b>${escapeHtml(account?.display_name||"لیمو")}</b>\n\n${transcript || "هنوز گفت‌وگویی شروع نشده؛ اولین پیام رو تو بفرست."}\n\n<i>پیام متنی‌ات رو همین‌جا ارسال کن؛ برای همه اعضای فعال اتاق نمایش داده می‌شه.</i>`,{inline_keyboard:[
     [{text:"🚪 خروج از اتاق",callback_data:"social:leave"},{text:"🔕 بی‌صدا / فعال",callback_data:"social:mute"}],
     [{text:"🚩 قوانین و گزارش",callback_data:"social:rules"},{text:"🪩 اتاق‌های دیگر",callback_data:"social:discover"}],
   ]});
@@ -624,7 +624,7 @@ async function handleSocialText(env,message,userId,text) {
   const recipients=await env.LIMOO_SPY_DB.prepare("SELECT m.telegram_id FROM social_memberships m WHERE m.room_id=? AND m.status='active' AND m.telegram_id<>? AND m.muted_until<? AND NOT EXISTS (SELECT 1 FROM social_blocks b WHERE b.blocker_telegram_id=m.telegram_id AND b.blocked_telegram_id=?) AND NOT EXISTS (SELECT 1 FROM social_blocks b WHERE b.blocker_telegram_id=? AND b.blocked_telegram_id=m.telegram_id)").bind(active.room_id,String(userId),now,String(userId),String(userId)).all();
   const markup={inline_keyboard:[[{text:"🚩 گزارش پیام",callback_data:`social:report:${id}`},{text:"⛔ مسدودکردن فرستنده",callback_data:`social:block:${userId}`}]]};
   await Promise.all((recipients.results||[]).map(r=>botSend(env,r.telegram_id,`<b>${escapeHtml(account.display_name)}</b> · <i>${escapeHtml(active.title)}</i>\n${escapeHtml(clean)}`,markup)));
-  return botSend(env,message.chat.id,"<badge> </badge>پیامت به اعضای فعال اتاق ارسال شد.",{inline_keyboard:[
+  return botSend(env,message.chat.id,"پیامت به اعضای فعال اتاق ارسال شد.",{inline_keyboard:[
     [{text:"🚪 خروج",callback_data:"social:leave"},{text:"🔕 بی‌صدا",callback_data:"social:mute"}],
     [{text:"🪩 اتاق‌ها",callback_data:"social:discover"}],
   ]});
