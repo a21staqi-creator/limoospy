@@ -327,10 +327,9 @@ export default function App() {
       if (telegramInfo.isTelegram) {
         if (mode === 'duel') {
           notify('حالت دوئل آنلاین در راه است', 'فعلاً بازی آنلاین کلاسیک با ۴ تا ۱۰ بازیکن در دسترس است.', 'info');
-          setSelectedMode('classic');
-        } else {
-          setSelectedMode('classic');
+          return;
         }
+        setSelectedMode('classic');
         setMatchmakingAnon(anonymous || settings.anonymousByDefault);
         setScreen('create_room');
         return;
