@@ -51,5 +51,5 @@ jobs:
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          accountId: "519671449df1635a7dc0e312c8325c44"
           command: pages deploy dist --project-name=limoo-spy-game --branch=feature/telegram-silent-identity
