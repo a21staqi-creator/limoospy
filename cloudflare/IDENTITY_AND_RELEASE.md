@@ -5,7 +5,7 @@
 - The permanent account key is the Telegram numeric user ID, stored as a decimal string in `users.telegram_id`.
 - Login is silent: the Mini App authenticates using Telegram's signed `WebApp.initData`; the bot does not send a welcome message, OTP, or login notification.
 - `initDataUnsafe` is display-only and is never accepted by the API as proof of identity.
-- Every new player must choose and save their own public display name (2–24 characters). Telegram first/last name is not copied into the public display name.
+- Every player chooses their own public display name (2–24 characters).
 - The API validates the Telegram HMAC signature and rejects initData older than 24 hours.
 
 ## Worker resources
@@ -19,15 +19,19 @@
 ## Implemented API
 
 - `POST /api/auth/telegram`: verifies Telegram initData and upserts the player account.
-- `POST /api/rooms`: creates a private or public classic lobby, returning a six-character room code.
-- `POST /api/rooms/:code/join`: joins a waiting lobby.
-- `GET /api/rooms/:code`: returns the authenticated player's lobby view.
-- `POST /api/rooms/:code/ready`: changes the authenticated player's ready state.
-- `POST /api/rooms/:code/leave`: leaves the lobby; a waiting host leaving cancels it.
-- Room creation, membership, and readiness are persisted in D1 and serialized through one Durable Object per room. Public room responses never include secret game roles or words.
+- `POST /api/rooms`: creates a classic lobby with a six-character code and chosen word category.
+- `POST /api/rooms/:code/join`, `GET /api/rooms/:code`, `POST /api/rooms/:code/ready`, `POST /api/rooms/:code/leave`.
+- `POST /api/rooms/:code/start`: host-only; requires at least four players and everyone ready. The server chooses one spy and a secret word.
+- `GET /api/rooms/:code/role`: returns only the authenticated player's own role; civilians receive the word, the spy does not.
+- `GET /api/rooms/:code/game`: returns phase, vote progress, and the final result only after completion.
+- `POST /api/rooms/:code/vote`: one private vote per player. When all players vote, the server resolves the accusation.
+- `POST /api/rooms/:code/guess`: only the spy can submit the secret-word guess after being identified.
+- D1 stores room membership, game roles, votes, match status and final results. A Durable Object is assigned per room.
 
 ## Current release state
 
-Worker version `0.3.0` contains Telegram authentication and the first persistent room/lobby API. The Mini App's create/join/ready/leave flows now call that API and refresh lobby membership periodically.
+Worker version `0.4.0` is deployed with Telegram authentication, persistent classic lobbies, server-side role assignment, private role retrieval, voting, spy guessing, result persistence, and XP/game counters.
 
-This is still a development milestone, not a public game release. The authoritative game lifecycle (role assignment, secret-word delivery, discussion turns, voting, spy guess, results and XP), real matchmaking, voice-group allocation persistence, bot webhook/commands, frontend hosting, and end-to-end testing are not complete. Online Duel is intentionally disabled until its rules and server validation are aligned. The local demo game remains separate from online lobbies; online lobby start is disabled until the server game engine is implemented.
+The Mini App branch connects lobby creation/join/readiness, starts games, retrieves private roles, submits votes and spy guesses, and polls for final results.
+
+This remains a development beta, not a public release. Synchronized live chat/questions, time-based round progression, full voice-group allocation and recovery, bot webhook/commands, public matchmaking, leaderboard sync, frontend hosting, and end-to-end testing remain unfinished. Online Duel and non-classic modes are disabled. The local demo game remains separate from online rooms.
