@@ -47,7 +47,8 @@ import {
   saveAppSettings,
   saveUserProfile,
 } from './services/storage';
-import { getTelegramContext, registerTelegramGameAccount, triggerHaptic } from './services/telegram';
+import { getTelegramContext, getTelegramInitData, registerTelegramGameAccount, triggerHaptic } from './services/telegram';
+import { createRemoteRoom, getRemoteRoom, joinRemoteRoom, setRemoteReady, type RemoteRoom } from './services/roomApi';
 import { spyAudio } from './services/audio';
 import { AppShell } from './components/layout/AppShell';
 import { ToastStack } from './components/ui/Primitives';
@@ -110,6 +111,38 @@ function buildDemoPlayers(
   });
 
   return [host, ...bots];
+}
+
+
+function mapRemoteRoom(remote: RemoteRoom, profile: UserProfile, fallback?: RoomSettings): RoomState {
+  const settings: RoomSettings = fallback ?? {
+    name: `اتاق ${remote.code}`,
+    isPrivate: remote.isPrivate,
+    maxPlayers: remote.maxPlayers,
+    mode: remote.mode,
+    category: 'random',
+    durationMinutes: 5,
+    spyCount: clampSpyCount(remote.maxPlayers, 1),
+    includeInspector: true,
+    anonymousNames: false,
+  };
+  return {
+    code: remote.code,
+    settings: { ...settings, maxPlayers: remote.maxPlayers, isPrivate: remote.isPrivate },
+    createdAt: new Date().toISOString(),
+    phase: 'lobby',
+    isRemote: true,
+    players: remote.players.map((player) => ({
+      id: player.id,
+      name: player.displayName,
+      avatar: AVATAR_LIST[player.seat % AVATAR_LIST.length],
+      level: 1,
+      isHost: player.isHost,
+      isReady: player.isReady,
+      isCurrentUser: player.id === profile.id,
+      status: 'active' as const,
+    })),
+  };
 }
 
 function nowTimeFa(): string {
@@ -191,58 +224,49 @@ export default function App() {
   }, [screen, match?.result]);
 
   const handleCreateRoom = useCallback(
-    (roomSettings: RoomSettings) => {
-      const code = generateRoomCode();
-      const players = buildDemoPlayers(
-        profile,
-        Math.min(roomSettings.maxPlayers, Math.max(4, Math.min(6, roomSettings.maxPlayers))),
-        roomSettings.anonymousNames || settings.anonymousByDefault,
-      );
-      setRoom({
-        code,
-        settings: roomSettings,
-        players,
-        createdAt: new Date().toISOString(),
-        phase: 'lobby',
-      });
-      spyAudio.click();
-      triggerHaptic('light');
-      notify('اتاق ساخته شد', code, 'success');
-      setScreen('lobby');
+    async (roomSettings: RoomSettings) => {
+      if (!telegramInfo.isTelegram) {
+        notify('ورود آنلاین لازم است', 'برای ساخت اتاق واقعی، بازی را از داخل مینی‌اپ تلگرام باز کنید.', 'warning');
+        return;
+      }
+      if (roomSettings.mode === 'duel') {
+        notify('حالت دوئل آنلاین هنوز آماده نیست', 'فعلاً ساخت اتاق آنلاین در حالت کلاسیک فعال است.', 'warning');
+        return;
+      }
+      try {
+        if (!getTelegramInitData()) throw new Error('اطلاعات ورود تلگرام در دسترس نیست؛ مینی‌اپ را دوباره باز کنید.');
+        await registerTelegramGameAccount(profile.username);
+        const maxPlayers = Math.min(10, Math.max(3, roomSettings.maxPlayers));
+        const remote = await createRemoteRoom(maxPlayers, roomSettings.isPrivate);
+        setRoom(mapRemoteRoom(remote, profile, { ...roomSettings, maxPlayers }));
+        spyAudio.click();
+        triggerHaptic('light');
+        notify('اتاق آنلاین ساخته شد', remote.code, 'success');
+        setScreen('lobby');
+      } catch (error) {
+        notify('ساخت اتاق ناموفق بود', error instanceof Error ? error.message : 'خطای ارتباط با سرور', 'warning');
+      }
     },
-    [profile, settings.anonymousByDefault, notify],
+    [telegramInfo.isTelegram, profile, notify],
   );
 
   const handleJoinRoom = useCallback(
-    (rawCode: string): string | null => {
-      const demo = DEMO_JOINABLE_ROOMS[rawCode];
-      if (!demo) {
-        return `اتاق ${rawCode} پیدا نشد. یکی از کدهای نمونه را امتحان کنید.`;
+    async (rawCode: string): Promise<string | null> => {
+      if (!telegramInfo.isTelegram) return 'برای ورود به اتاق آنلاین، بازی را از داخل مینی‌اپ تلگرام باز کنید.';
+      try {
+        if (!getTelegramInitData()) throw new Error('اطلاعات ورود تلگرام در دسترس نیست؛ مینی‌اپ را دوباره باز کنید.');
+        await registerTelegramGameAccount(profile.username);
+        const remote = await joinRemoteRoom(rawCode);
+        setRoom(mapRemoteRoom(remote, profile));
+        spyAudio.click();
+        notify('وارد اتاق آنلاین شدید', remote.code, 'success');
+        setScreen('lobby');
+        return null;
+      } catch (error) {
+        return error instanceof Error ? error.message : 'ورود به اتاق ناموفق بود.';
       }
-      const roomSettings: RoomSettings = {
-        name: demo.name,
-        isPrivate: true,
-        maxPlayers: demo.maxPlayers,
-        mode: demo.mode,
-        category: demo.category,
-        durationMinutes: 5,
-        spyCount: clampSpyCount(demo.maxPlayers, 1),
-        includeInspector: true,
-        anonymousNames: settings.anonymousByDefault,
-      };
-      setRoom({
-        code: rawCode,
-        settings: roomSettings,
-        players: buildDemoPlayers(profile, demo.playersCount + 1, roomSettings.anonymousNames),
-        createdAt: new Date().toISOString(),
-        phase: 'lobby',
-      });
-      spyAudio.click();
-      notify('وارد اتاق شدید', demo.name, 'success');
-      setScreen('lobby');
-      return null;
     },
-    [profile, settings.anonymousByDefault, notify],
+    [telegramInfo.isTelegram, profile, notify],
   );
 
   const handleStartMatchmaking = useCallback(
@@ -281,15 +305,21 @@ export default function App() {
   }, [selectedMode, matchmakingAnon, profile, notify]);
 
   const handleToggleReady = useCallback(() => {
-    setRoom((prev) => {
-      if (!prev) return prev;
-      return {
+    const currentRoom = room;
+    const currentPlayer = currentRoom?.players.find((player) => player.isCurrentUser);
+    if (!currentRoom || !currentPlayer) return;
+    if (currentRoom.isRemote) {
+      void setRemoteReady(currentRoom.code, !currentPlayer.isReady)
+        .then((remote) => setRoom(mapRemoteRoom(remote, profile, currentRoom.settings)))
+        .catch((error: unknown) => notify('تغییر وضعیت آماده‌بودن ناموفق بود', error instanceof Error ? error.message : undefined, 'warning'));
+    } else {
+      setRoom((prev) => prev ? {
         ...prev,
         players: prev.players.map((p) => (p.isCurrentUser ? { ...p, isReady: !p.isReady } : p)),
-      };
-    });
+      } : prev);
+    }
     spyAudio.click();
-  }, []);
+  }, [room, profile, notify]);
 
   const handleAddDemoBot = useCallback(() => {
     setRoom((prev) => {
@@ -325,6 +355,28 @@ export default function App() {
     triggerHaptic('medium');
     setScreen('role_reveal');
   }, [room, profile.id]);
+
+
+  useEffect(() => {
+    if (screen !== 'lobby' || !room?.isRemote || !telegramInfo.isTelegram) return undefined;
+    let active = true;
+    const refresh = async () => {
+      try {
+        const remote = await getRemoteRoom(room.code);
+        if (active) setRoom((previous) =>
+          previous?.code === remote.code ? mapRemoteRoom(remote, profile, previous.settings) : previous
+        );
+      } catch {
+        // Keep the last known lobby state during brief network interruptions.
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 2500);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [screen, room?.code, room?.isRemote, telegramInfo.isTelegram, profile]);
 
   const handleSelectOperative = useCallback(
     (id: OperativeId) => {
