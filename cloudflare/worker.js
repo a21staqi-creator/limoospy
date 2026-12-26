@@ -66,7 +66,7 @@ function normalizeGuess(v){return String(v||"").normalize("NFKC").replace(/[يى
 
 function validMode(mode, maxPlayers) {
   return (mode === "duel" && maxPlayers === 2) ||
-    (mode === "classic" && maxPlayers >= 3 && maxPlayers <= 10);
+    (mode === "classic" && maxPlayers >= 4 && maxPlayers <= 10);
 }
 
 export class RoomDurableObject extends DurableObject {
@@ -102,6 +102,17 @@ export class RoomDurableObject extends DurableObject {
     const actorId = url.searchParams.get("actorId") || "";
     if (!actorId) return json({ error: "Authenticated player is required." }, 401);
 
+    if (request.method === "POST" && url.pathname.endsWith("/start")) return this.startGame(code, actorId);
+    if (request.method === "GET" && url.pathname.endsWith("/game")) return this.gameState(code, actorId);
+    if (request.method === "GET" && url.pathname.endsWith("/role")) return this.privateRole(code, actorId);
+    if (request.method === "POST" && url.pathname.endsWith("/vote")) {
+      const body = await request.json().catch(() => null);
+      return this.submitVote(code, actorId, body);
+    }
+    if (request.method === "POST" && url.pathname.endsWith("/guess")) {
+      const body = await request.json().catch(() => null);
+      return this.submitSpyGuess(code, actorId, body);
+    }
     if (request.method === "GET" && url.pathname.endsWith("/state")) {
       return this.roomState(code, actorId);
     }
@@ -205,6 +216,7 @@ export class RoomDurableObject extends DurableObject {
     if(!targetId||targetId===actorId)return json({error:"یک بازیکن دیگر را انتخاب کنید."},400);
     const target=await this.env.LIMOO_SPY_DB.prepare("SELECT 1 AS ok FROM game_players WHERE game_id=? AND telegram_id=?").bind(g.id,targetId).first();
     if(!target)return json({error:"بازیکن انتخاب‌شده معتبر نیست."},400);
+    if (g.status === "discussion") await this.env.LIMOO_SPY_DB.prepare("UPDATE games SET status='voting' WHERE id=? AND status='discussion'").bind(g.id).run();
     try{await this.env.LIMOO_SPY_DB.batch([
       this.env.LIMOO_SPY_DB.prepare("INSERT INTO votes (game_id,voter_telegram_id,target_telegram_id,created_at) VALUES (?,?,?,?)").bind(g.id,actorId,targetId,Math.floor(Date.now()/1000)),
       this.env.LIMOO_SPY_DB.prepare("UPDATE game_players SET has_voted=1 WHERE game_id=? AND telegram_id=?").bind(g.id,actorId)
