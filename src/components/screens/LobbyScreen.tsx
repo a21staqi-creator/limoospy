@@ -36,7 +36,9 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   const categoryMeta = getCategoryMeta(room.settings.category);
   const currentUser = room.players.find((p) => p.isCurrentUser);
   const readyCount = room.players.filter((p) => p.isReady).length;
-  const canStart = !room.isRemote && room.players.length >= 3 && readyCount >= 3;
+  const canStart = room.isRemote
+    ? Boolean(currentUser?.isHost && room.players.length >= 4 && readyCount === room.players.length)
+    : room.players.length >= 3 && readyCount >= 3;
 
   useEffect(() => {
     let cancelled = false;
