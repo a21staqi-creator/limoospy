@@ -605,11 +605,11 @@ async function handleTelegramBotUpdate(update, env) {
   const text = typeof message.text === "string" ? message.text.trim() : "";
   const command = text.split(/\s+/, 1)[0].split("@")[0].toLowerCase();
   const userId = message.from.id;
-  const args = text.split(/\\s+/);
+  const args = text.split(/\s+/);
   const arg1 = args[1] || "";
   const rest = args.slice(2).join(" ").trim();
   if (command === "/name") {
-    const displayName = args.slice(1).join(" ").replace(/[\\u0000-\\u001F\\u007F]/g, "").trim().slice(0, 24);
+    const displayName = args.slice(1).join(" ").replace(/[\u0000-\u001F\u007F]/g, "").trim().slice(0, 24);
     if (displayName.length < 2) return botSend(env, message.chat.id, "نام نمایشی باید بین ۲ تا ۲۴ نویسه باشد.\nنمونه: <code>/name مأمور لیمو</code>");
     const now = Math.floor(Date.now() / 1000);
     await env.LIMOO_SPY_DB.prepare(
