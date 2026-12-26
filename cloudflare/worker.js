@@ -280,7 +280,7 @@ export default {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (url.pathname === "/" || url.pathname === "/api") {
-      return json({ name: "LIMOO SPY API", status: "online", version: "0.3.0", stage: "rooms-beta" });
+      return json({ name: "LIMOO SPY API", status: "online", version: "0.4.0", stage: "gameplay-beta" });
     }
     if (url.pathname === "/api/health") {
       try {
@@ -289,7 +289,7 @@ export default {
           ok: result?.ok === 1, service: "limoo-spy-api",
           database: result?.ok === 1 ? "connected" : "unavailable",
           telegramAuthConfigured: Boolean(env.TELEGRAM_BOT_TOKEN),
-          roomEngine: "rooms-beta",
+          roomEngine: "gameplay-beta",
         });
       } catch { return json({ ok: false, service: "limoo-spy-api", database: "error" }, 503); }
     }
