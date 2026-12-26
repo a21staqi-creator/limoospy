@@ -14,4 +14,4 @@ Set `TELEGRAM_BOT_TOKEN` as a Cloudflare Worker secret for `limoo-spy-api`. Neve
 
 ## Current release state
 
-The `/api/auth/telegram` endpoint validates signed Telegram initData and stores the account in D1. This is an authentication foundation, not a complete game release. Room lifecycle, matchmaking, authoritative game state, private role delivery, voting, persistent voice-group allocation, frontend API integration, bot webhook, and production end-to-end tests still need implementation before public launch.
+The `/api/auth/telegram` endpoint validates signed Telegram initData and stores the account in D1. The profile screen calls it when a player saves a chosen display name. The Worker has been deployed, but the `TELEGRAM_BOT_TOKEN` secret is not yet configured, so authentication intentionally returns HTTP 503 until the owner adds that secret. This is an authentication foundation, not a complete game release. Room lifecycle, matchmaking, authoritative game state, private role delivery, voting, persistent voice-group allocation, bot webhook, and production end-to-end tests still need implementation before public launch.
