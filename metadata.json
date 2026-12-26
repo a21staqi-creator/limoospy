@@ -1,0 +1,6 @@
+{
+  "name": "LIMOO SPY",
+  "description": "بازی چندنفره استنتاج اجتماعی و جاسوسی فارسی از مجموعه LIMOO VPN — هر کسی یک راز دارد.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

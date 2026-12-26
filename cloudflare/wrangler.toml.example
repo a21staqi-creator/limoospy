@@ -1,0 +1,27 @@
+# LIMOO SPY — Independent Cloudflare Workers Configuration Template
+# Copy to wrangler.toml and replace placeholders with your own account resources.
+
+name = "limoo-spy-api"
+main = "src/worker.ts"
+compatibility_date = "2026-01-01"
+
+[vars]
+APP_NAME = "LIMOO SPY"
+ENVIRONMENT = "production"
+# Set secrets via CLI only:
+#   wrangler secret put TELEGRAM_BOT_TOKEN
+#   wrangler secret put CF_CALLS_APP_ID
+#   wrangler secret put CF_CALLS_APP_SECRET
+
+[[d1_databases]]
+binding = "DB"
+database_name = "limoo-spy-db"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+[[durable_objects.bindings]]
+name = "GAME_ROOM"
+class_name = "GameRoomDurableObject"
+
+[[migrations]]
+tag = "v1"
+new_classes = ["GameRoomDurableObject"]
