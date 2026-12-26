@@ -218,7 +218,7 @@ export default {
         const code = makeCode();
         const id = env.ROOMS.idFromName(code);
         const stub = env.ROOMS.get(id);
-        const response = await stub.fetch("https://room.internal/create", {
+        const response = await stub.fetch(`https://room.internal/${code}/create`, {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ code, hostId: auth.identity.id, mode, maxPlayers, isPrivate }),
         });
