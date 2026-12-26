@@ -61,7 +61,7 @@ function validMode(mode, maxPlayers) {
 export class RoomDurableObject extends DurableObject {
   async fetch(request) {
     const url = new URL(request.url);
-    const code = url.pathname.split("/").filter(Boolean).pop()?.toUpperCase();
+    const segments = url.pathname.split("/").filter(Boolean);\n    const code = (segments[0] || "").toUpperCase();
     if (!code) return json({ error: "Room code is required." }, 400);
     if (request.method === "POST" && url.pathname.endsWith("/create")) {
       const body = await request.json().catch(() => null);
@@ -108,7 +108,7 @@ export class RoomDurableObject extends DurableObject {
       try {
         await this.env.LIMOO_SPY_DB.prepare(
           "INSERT INTO room_players (room_id, telegram_id, seat, is_ready, joined_at) VALUES (?, ?, ?, 0, ?)"
-        ).bind(code, actorId, count.count, now).run();
+        ).bind(code, actorId, count.next_seat, now).run();
         await this.env.LIMOO_SPY_DB.prepare("UPDATE rooms SET updated_at = ? WHERE id = ?").bind(now, code).run();
         return this.roomState(code, actorId);
       } catch {
@@ -220,7 +220,7 @@ export default {
         const stub = env.ROOMS.get(id);
         const response = await stub.fetch("https://room.internal/create", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ hostId: auth.identity.id, mode, maxPlayers, isPrivate }),
+          body: JSON.stringify({ code, hostId: auth.identity.id, mode, maxPlayers, isPrivate }),
         });
         if (response.status !== 409) return response;
       }
@@ -234,7 +234,7 @@ export default {
       const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
       const target = action === "state" ? "state" : action;
       const method = action === "state" ? "GET" : "POST";
-      const internal = new URL(`https://room.internal/${target}/${code}`);
+      const internal = new URL(`https://room.internal/${code}/${target}`);
       internal.searchParams.set("actorId", auth.identity.id);
       return stub.fetch(new Request(internal, {
         method, headers: request.headers,
