@@ -5,6 +5,7 @@ interface TelegramWebAppLike {
   expand?: () => void;
   platform?: string;
   colorScheme?: 'dark' | 'light';
+  initData?: string;
   initDataUnsafe?: {
     start_param?: string;
     user?: {
@@ -35,6 +36,7 @@ export function getTelegramContext(): TelegramContextInfo {
   if (typeof window === 'undefined') {
     return {
       isTelegram: false,
+      telegramUserId: null,
       platform: 'web',
       colorScheme: 'dark',
       safeTop: 0,
@@ -69,6 +71,7 @@ export function getTelegramContext(): TelegramContextInfo {
 
   return {
     isTelegram: true,
+    telegramUserId: user?.id ? String(user.id) : null,
     platform: tg.platform ?? 'telegram',
     colorScheme: tg.colorScheme === 'light' ? 'light' : 'dark',
     safeTop: tg.contentSafeAreaInset?.top ?? tg.safeAreaInset?.top ?? 0,
