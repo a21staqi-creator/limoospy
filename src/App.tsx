@@ -47,7 +47,7 @@ import {
   saveUserProfile,
 } from './services/storage';
 import { getTelegramContext, getTelegramInitData, registerTelegramGameAccount, triggerHaptic } from './services/telegram';
-import { createRemoteRoom, getRemoteRoom, joinRemoteRoom, leaveRemoteRoom, setRemoteReady, startRemoteGame, getRemoteRole, getRemoteGame, submitRemoteVote, submitRemoteSpyGuess, type RemoteRoom, type RemoteGameState } from './services/roomApi';
+import { createRemoteRoom, getRemoteRoom, joinRemoteRoom, leaveRemoteRoom, setRemoteReady, startRemoteGame, getRemoteRole, getRemoteGame, submitRemoteVote, submitRemoteSpyGuess, getRemoteMessages, sendRemoteMessage, type RemoteRoom, type RemoteGameState } from './services/roomApi';
 import { spyAudio } from './services/audio';
 import { AppShell } from './components/layout/AppShell';
 import { ToastStack } from './components/ui/Primitives';
@@ -445,13 +445,27 @@ export default function App() {
     let active = true;
     const refresh = async () => {
       try {
-        const remote = await getRemoteGame(room.code);
+        const [remote, remoteMessages] = await Promise.all([
+          getRemoteGame(room.code),
+          getRemoteMessages(room.code),
+        ]);
         if (!active) return;
+        const mappedMessages: ChatMessage[] = remoteMessages.map((message) => ({
+          id: message.id,
+          senderId: message.senderId,
+          senderName: message.senderName,
+          senderAvatar: room.players.find((player) => player.id === message.senderId)?.avatar,
+          isCurrentUser: message.senderId === profile.id,
+          text: message.text,
+          timestamp: new Date(message.timestamp * 1000).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' }),
+          kind: message.kind,
+        }));
         setMatch((previous) => previous?.roomCode === room.code ? {
           ...previous,
           remoteGameStatus: remote.status,
           remoteVoteCount: remote.voteCount,
           remoteHasVoted: remote.hasVoted,
+          messages: mappedMessages,
         } : previous);
         if (remote.status === 'spy_guess' && screen === 'voting') setScreen('gameplay');
         if (remote.status === 'finished' && remote.result && remoteResultApplied.current !== remote.id) {
@@ -597,7 +611,8 @@ export default function App() {
     (question: string) => {
       if (!room || !match) return;
       if (room.isRemote) {
-        notify('گفتگوی زنده هنوز آماده نیست', 'فعلاً نقش‌دهی و رأی‌گیری آنلاین پیاده‌سازی شده؛ چت همگام‌سازی‌شده در مرحله بعد اضافه می‌شود.', 'info');
+        void sendRemoteMessage(room.code, question, 'question')
+          .catch((error: unknown) => notify('ارسال سؤال ناموفق بود', error instanceof Error ? error.message : undefined, 'warning'));
         return;
       }
       const targetPlayer = room.players[match.currentTargetIndex % room.players.length];
@@ -680,7 +695,8 @@ export default function App() {
     (text: string) => {
       if (!room) return;
       if (room.isRemote) {
-        notify('چت آنلاین هنوز فعال نیست', 'پیام‌های این اتاق هنوز روی سرور همگام نمی‌شوند.', 'info');
+        void sendRemoteMessage(room.code, text, 'chat')
+          .catch((error: unknown) => notify('ارسال پیام ناموفق بود', error instanceof Error ? error.message : undefined, 'warning'));
         return;
       }
       const timeLabel = nowTimeFa();
