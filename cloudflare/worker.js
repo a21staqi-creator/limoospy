@@ -398,26 +398,31 @@ async function botRoomCall(env, code, actorId, action, method = "GET", body = un
 }
 
 async function botGetAccount(env, userId) {
-  return env.LIMOO_SPY_DB.prepare(
-    "SELECT telegram_id, display_name, xp, games_played, games_won FROM users WHERE telegram_id = ?"
-  ).bind(String(userId)).first();
+  return env.LIMOO_SPY_DB.prepare("SELECT telegram_id, display_name, xp, games_played, games_won, avatar_key, bio, interests, city_private, age_range_private FROM users WHERE telegram_id = ?").bind(String(userId)).first();
 }
-
+const PROFILE_AVATARS = { lemon:"🍋", fox:"🦊", cat:"🐱", bear:"🐻", panda:"🐼", robot:"🤖", star:"🌟", moon:"🌙", game:"🎮", ghost:"👻" };
+function avatarEmoji(key) { return PROFILE_AVATARS[key] || PROFILE_AVATARS.lemon; }
 async function sendBotProfile(env, chatId, userId) {
-  const account = await botGetAccount(env, userId);
-  const stats = account ? await env.LIMOO_SPY_DB.prepare("SELECT games_played,games_won,xp FROM users WHERE telegram_id=?").bind(String(userId)).first() : null;
-  const social = await env.LIMOO_SPY_DB.prepare("SELECT COUNT(*) AS n FROM social_memberships WHERE telegram_id=? AND status='active'").bind(String(userId)).first().catch(() => ({n:0}));
-  const played = Number(stats?.games_played || 0), won = Number(stats?.games_won || 0);
-  const body = `<b>👤 پروفایل LIMOO</b>\n<code>PRIVATE IDENTITY • VERIFIED</code>\n\nنام مستعار: <b>${escapeHtml(account?.display_name || "در حال ساخت")}</b>\nاتاق‌های فعال: <b>${Number(social?.n || 0)}</b>\nسطح تجربه بازی: <b>${Number(stats?.xp || 0)} XP</b>\nبازی‌ها: <b>${played}</b>  |  بردها: <b>${won}</b>\n\nاطلاعات حساب تلگرامت برای اعضای اتاق نمایش داده نمی‌شه.`;
-  return botSend(env, chatId, body, { inline_keyboard: [
-    [{ text: "✏️ تغییر نام مستعار", callback_data: "social:name" }],
-    [{ text: "💬 پیدا کردن اتاق", callback_data: "social:discover" }],
-    [{ text: "🔒 حریم خصوصی و قوانین", callback_data: "social:rules" }],
-    [{ text: "🚫 کاربران مسدودشده", callback_data: "social:blocked" }],
-    [{ text: "↩️ منوی اصلی", callback_data: "home" }],
-  ] });
+  const a=await botGetAccount(env,userId);
+  const social=await env.LIMOO_SPY_DB.prepare("SELECT COUNT(*) AS n FROM social_memberships WHERE telegram_id=? AND status='active'").bind(String(userId)).first().catch(()=>({n:0}));
+  const body="<b>"+avatarEmoji(a?.avatar_key)+" پروفایل من</b>\n<code>LIMOO MEMBER CARD</code>\n\nنام نمایشی: <b>"+escapeHtml(a?.display_name||"لیمو")+"</b>\n"+(a?.bio?"📝 "+escapeHtml(a.bio)+"\n":"")+(a?.interests?"✨ "+escapeHtml(a.interests)+"\n":"")+"اتاق‌های فعال: <b>"+Number(social?.n||0)+"</b>\nتجربه بازی: <b>"+Number(a?.xp||0)+" XP</b> · "+Number(a?.games_played||0)+" بازی · "+Number(a?.games_won||0)+" برد\n\n<i>شهر و بازه سنی، اگر ثبت شوند، فقط در حساب خصوصی خودت می‌مانند.</i>";
+  return botSend(env,chatId,body,{inline_keyboard:[[{text:"✏️ ویرایش پروفایل",callback_data:"social:edit"}],[{text:"👀 پیش‌نمایش پروفایل عمومی",callback_data:"social:preview"}],[{text:"💬 پیدا کردن اتاق",callback_data:"social:discover"}],[{text:"🔒 حریم خصوصی",callback_data:"social:privacy"},{text:"🚫 مسدودشده‌ها",callback_data:"social:blocked"}],[{text:"↩️ منوی اصلی",callback_data:"home"}]]});
 }
-
+async function sendProfileEditor(env,chatId,userId) {
+  const a=await botGetAccount(env,userId);
+  return botSend(env,chatId,"<b>✏️ ویرایش پروفایل</b>\n\n"+avatarEmoji(a?.avatar_key)+" نام: "+escapeHtml(a?.display_name||"لیمو")+"\n📝 بیو: "+(a?.bio?"تکمیل شده":"خالی")+"\n✨ علایق: "+(a?.interests?escapeHtml(a.interests):"انتخاب نشده")+"\n📍 شهر: "+(a?.city_private?"ثبت شده (خصوصی)":"ثبت نشده")+"\n🎂 بازه سنی: "+(a?.age_range_private?"ثبت شده (خصوصی)":"ثبت نشده")+"\n\n<i>شهر و بازه سنی فقط برای خودت ذخیره می‌شوند و در کارت عمومی نمایش داده نمی‌شوند.</i>",{inline_keyboard:[[{text:"🎭 انتخاب آواتار",callback_data:"social:avatar"}],[{text:"🪪 تغییر نام مستعار",callback_data:"social:name"}],[{text:"📝 نوشتن بیوگرافی",callback_data:"social:bio"}],[{text:"✨ ثبت علایق",callback_data:"social:interests"}],[{text:"📍 ثبت شهر (خصوصی)",callback_data:"social:city"}],[{text:"🎂 انتخاب بازه سنی (خصوصی)",callback_data:"social:age"}],[{text:"↩️ بازگشت به پروفایل",callback_data:"profile"}]]});
+}
+async function sendPublicProfile(env,chatId,viewerId,messageId) {
+  const msg=await env.LIMOO_SPY_DB.prepare("SELECT room_id,sender_telegram_id FROM social_messages WHERE id=? AND status='visible'").bind(messageId).first();
+  if(!msg || String(msg.sender_telegram_id)===String(viewerId)) return botSend(env,chatId,"این پروفایل در دسترس نیست.");
+  const viewer=await env.LIMOO_SPY_DB.prepare("SELECT 1 AS ok FROM social_memberships WHERE room_id=? AND telegram_id=? AND status='active'").bind(msg.room_id,String(viewerId)).first();
+  const target=await env.LIMOO_SPY_DB.prepare("SELECT 1 AS ok FROM social_memberships WHERE room_id=? AND telegram_id=? AND status='active'").bind(msg.room_id,String(msg.sender_telegram_id)).first();
+  const blocked=await env.LIMOO_SPY_DB.prepare("SELECT 1 AS ok FROM social_blocks WHERE (blocker_telegram_id=? AND blocked_telegram_id=?) OR (blocker_telegram_id=? AND blocked_telegram_id=?)").bind(String(viewerId),String(msg.sender_telegram_id),String(msg.sender_telegram_id),String(viewerId)).first();
+  if(!viewer || !target || blocked) return botSend(env,chatId,"این پروفایل در دسترس نیست.");
+  const a=await botGetAccount(env,msg.sender_telegram_id); if(!a) return botSend(env,chatId,"پروفایل پیدا نشد.");
+  const body="<b>"+avatarEmoji(a.avatar_key)+" "+escapeHtml(a.display_name||"عضو لیمو")+"</b>\n<code>LIMOO PUBLIC PROFILE</code>\n\n"+(a.bio?"📝 "+escapeHtml(a.bio)+"\n":"")+(a.interests?"✨ علایق: "+escapeHtml(a.interests)+"\n":"")+"🏆 تجربه: "+Number(a.xp||0)+" XP\n\n<i>شناسه تلگرام، شماره تماس، شهر و سن این عضو نمایش داده نمی‌شود.</i>";
+  return botSend(env,chatId,body,{inline_keyboard:[[{text:"🚩 گزارش این عضو",callback_data:"social:reportmember:"+messageId}],[{text:"⛔ مسدودکردن",callback_data:"social:block:"+msg.sender_telegram_id,style:"danger"}],[{text:"↩️ اتاق‌ها",callback_data:"social:discover"}]]});
+}
 async function botSend(env, chatId, text, replyMarkup = undefined) {
   return telegramApi(env, "sendMessage", {
     chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true,
@@ -625,7 +630,7 @@ async function handleSocialText(env,message,userId,text) {
     .bind(id,active.room_id,String(userId),account.display_name,clean,now).run();
   await env.LIMOO_SPY_DB.prepare("UPDATE social_memberships SET last_message_at=? WHERE room_id=? AND telegram_id=?").bind(now,active.room_id,String(userId)).run();
   const recipients=await env.LIMOO_SPY_DB.prepare("SELECT m.telegram_id FROM social_memberships m WHERE m.room_id=? AND m.status='active' AND m.telegram_id<>? AND m.muted_until<? AND NOT EXISTS (SELECT 1 FROM social_blocks b WHERE b.blocker_telegram_id=m.telegram_id AND b.blocked_telegram_id=?) AND NOT EXISTS (SELECT 1 FROM social_blocks b WHERE b.blocker_telegram_id=? AND b.blocked_telegram_id=m.telegram_id)").bind(active.room_id,String(userId),now,String(userId),String(userId)).all();
-  const markup={inline_keyboard:[[{text:"🚩 گزارش پیام",callback_data:`social:report:${id}`,style:"danger"},{text:"⛔ مسدودکردن",callback_data:`social:block:${userId}`,style:"danger"}]]};
+  const markup={inline_keyboard:[[{text:"👤 مشاهده پروفایل",callback_data:`social:member:${id}`}],[{text:"🚩 گزارش پیام",callback_data:`social:report:${id}`,style:"danger"},{text:"⛔ مسدودکردن",callback_data:`social:block:${userId}`,style:"danger"}]]};
   for (const recipient of (recipients.results||[])) { await botSend(env,recipient.telegram_id,"<b>"+escapeHtml(account.display_name)+"</b> · <i>"+escapeHtml(active.title)+"</i>\n"+escapeHtml(clean),markup); }
   return botSend(env,message.chat.id,"پیامت به اعضای فعال اتاق ارسال شد.",{inline_keyboard:[
     [{text:"🚪 خروج",callback_data:"social:leave"},{text:"🔕 بی‌صدا",callback_data:"social:mute"}],
@@ -641,6 +646,15 @@ async function handleSocialCallback(env,chatId,userId,data) {
   if(action==="rules") return botSend(env,chatId,"<b>🔒 قوانین گفت‌وگوی LIMOO</b>\n۱. هویت واقعی، شماره، آیدی و لینک شخصی را منتشر نکن.\n۲. ارسال لینک، فایل، تصویر، صدا و اطلاعات تماس در اتاق‌ها غیرفعال است.\n۳. احترام و گفت‌وگوی سالم الزامی است.\n۴. پیام نامناسب را گزارش یا فرستنده را مسدود کن.\n۵. مدیران می‌توانند محتوای گزارش‌شده را بررسی و حذف کنند.\n\nنام مستعار به معنی تضمین امنیت کامل نیست؛ اطلاعات شخصی‌ات را به اشتراک نگذار.",{inline_keyboard:[[{text:"🪩 انتخاب اتاق",callback_data:"social:discover"}],[{text:"🏠 خانه",callback_data:"home"}]]});
   if(action==="help") return botSend(env,chatId,"<b>🆘 راهنمای LIMOO</b>\nبرای گفتگو، اتاق موضوعی انتخاب کن و پیام متنی‌ات را همین‌جا بفرست. کنترل خروج، بی‌صداکردن و گزارش همیشه در دسترس است.",{inline_keyboard:[[{text:"انتخاب اتاق",callback_data:"social:discover"}],[{text:"پروفایل",callback_data:"profile"}]]});
   if(action==="profile") return sendBotProfile(env,chatId,userId);
+  if(action==="edit") return sendProfileEditor(env,chatId,userId);
+  if(action==="preview") { const a=await botGetAccount(env,userId); return botSend(env,chatId,"<b>"+avatarEmoji(a?.avatar_key)+" "+escapeHtml(a?.display_name||"لیمو")+"</b>\n"+(a?.bio?escapeHtml(a.bio)+"\n":"")+(a?.interests?"✨ "+escapeHtml(a.interests)+"\n":"")+"<i>این اطلاعات برای اعضای اتاق قابل مشاهده است؛ شهر و بازه سنی خصوصی هستند.</i>",{inline_keyboard:[[{text:"✏️ ویرایش",callback_data:"social:edit"}],[{text:"↩️ پروفایل من",callback_data:"profile"}]]}); }
+  if(action==="member") return sendPublicProfile(env,chatId,userId,parts[2]||"");
+  if(action==="avatar") return botSend(env,chatId,"<b>🎭 آواتار خودت رو انتخاب کن</b>",{inline_keyboard:[[{text:"🍋 لیمو",callback_data:"social:setavatar:lemon"},{text:"🦊 روباه",callback_data:"social:setavatar:fox"},{text:"🐱 گربه",callback_data:"social:setavatar:cat"}],[{text:"🐻 خرس",callback_data:"social:setavatar:bear"},{text:"🐼 پاندا",callback_data:"social:setavatar:panda"},{text:"🤖 ربات",callback_data:"social:setavatar:robot"}],[{text:"🌟 ستاره",callback_data:"social:setavatar:star"},{text:"🌙 ماه",callback_data:"social:setavatar:moon"},{text:"🎮 گیمر",callback_data:"social:setavatar:game"}],[{text:"👻 روح",callback_data:"social:setavatar:ghost"}],[{text:"↩️ بازگشت",callback_data:"social:edit"}]]});
+  if(action==="setavatar") { const key=parts[2]||"lemon"; if(!Object.prototype.hasOwnProperty.call(PROFILE_AVATARS,key)) return botSend(env,chatId,"این آواتار معتبر نیست."); await env.LIMOO_SPY_DB.prepare("UPDATE users SET avatar_key=?,updated_at=? WHERE telegram_id=?").bind(key,Math.floor(Date.now()/1000),String(userId)).run(); return sendProfileEditor(env,chatId,userId); }
+  if(action==="bio" || action==="interests" || action==="city") { const p={bio:"✍️ بیوگرافی LIMOO\nیک معرفی کوتاه تا ۱۶۰ نویسه بفرست؛ لینک و اطلاعات تماس مجاز نیست.",interests:"✍️ علایق LIMOO\nعلایقت رو با ویرگول جدا کن؛ حداکثر ۵ مورد.",city:"✍️ شهر (فقط خصوصی)\nفقط نام شهر رو وارد کن؛ این مقدار به اعضای اتاق نمایش داده نمی‌شه."}; return botSend(env,chatId,p[action],{force_reply:true,selective:true,input_field_placeholder:"پاسخت رو بنویس…"}); }
+  if(action==="age") return botSend(env,chatId,"<b>🎂 بازه سنی (خصوصی)</b>\nاین انتخاب فقط برای خودت ذخیره می‌شه و در پروفایل عمومی نمایش داده نمی‌شه.",{inline_keyboard:[[{text:"زیر ۱۸ سال",callback_data:"social:setage:under18"}],[{text:"۱۸ تا ۲۴",callback_data:"social:setage:18-24"},{text:"۲۵ تا ۳۴",callback_data:"social:setage:25-34"}],[{text:"۳۵ تا ۴۴",callback_data:"social:setage:35-44"},{text:"۴۵ به بالا",callback_data:"social:setage:45plus"}],[{text:"پاک کردن انتخاب",callback_data:"social:setage:none"}],[{text:"↩️ بازگشت",callback_data:"social:edit"}]]});
+  if(action==="setage") { const v=parts[2]||"none",ok=["under18","18-24","25-34","35-44","45plus","none"]; if(!ok.includes(v)) return botSend(env,chatId,"این بازه معتبر نیست."); await env.LIMOO_SPY_DB.prepare("UPDATE users SET age_range_private=?,updated_at=? WHERE telegram_id=?").bind(v==="none"?"":v,Math.floor(Date.now()/1000),String(userId)).run(); return sendProfileEditor(env,chatId,userId); }
+  if(action==="reportmember") { const m=await env.LIMOO_SPY_DB.prepare("SELECT id,room_id,sender_telegram_id FROM social_messages WHERE id=? AND status='visible'").bind(parts[2]||"").first(); if(!m || m.sender_telegram_id===String(userId)) return botSend(env,chatId,"این عضو قابل گزارش نیست."); const member=await env.LIMOO_SPY_DB.prepare("SELECT 1 AS ok FROM social_memberships WHERE room_id=? AND telegram_id=? AND status='active'").bind(m.room_id,String(userId)).first(); if(!member) return botSend(env,chatId,"این گزارش در دسترس نیست."); await env.LIMOO_SPY_DB.prepare("INSERT INTO social_reports(id,reporter_telegram_id,reported_telegram_id,message_id,reason,status,created_at) VALUES (?,?,?,?,?,'pending',?)").bind(crypto.randomUUID(),String(userId),m.sender_telegram_id,m.id,"profile_report",Math.floor(Date.now()/1000)).run(); return botSend(env,chatId,"گزارش عضو ثبت شد و برای بررسی مدیران ارسال شد."); }
   if(action==="privacy") return botSend(env,chatId,"<b>⚙️ مرکز حریم خصوصی</b>\nنام واقعی، آیدی و شماره تلفنت برای اعضای اتاق نمایش داده نمی‌شه. لینک و اطلاعات تماس هم در گفتگو فیلتر می‌شن.\n\nمی‌تونی اعلان‌ها رو بی‌صدا کنی، کاربران رو مسدود کنی یا پیام نامناسب رو گزارش بدی.",{inline_keyboard:[[{text:"🚫 کاربران مسدودشده",callback_data:"social:blocked"}],[{text:"📜 قوانین",callback_data:"social:rules"}],[{text:"↩️ خانه",callback_data:"home"}]]});
   if(action==="blocked") {
     const q=await env.LIMOO_SPY_DB.prepare("SELECT b.blocked_telegram_id,u.display_name FROM social_blocks b JOIN users u ON u.telegram_id=b.blocked_telegram_id WHERE b.blocker_telegram_id=? ORDER BY b.created_at DESC LIMIT 30").bind(String(userId)).all();
@@ -767,6 +781,9 @@ async function handleTelegramBotUpdate(update, env) {
   const arg1 = args[1] || "";
   const rest = args.slice(2).join(" ").trim();
 
+  if (message.reply_to_message?.text?.startsWith("✍️ بیوگرافی LIMOO")) { const v=text.replace(/[\u0000-\u001F\u007F]/g,"").trim().slice(0,160); if(/https?:\/\/|www\.|t\.me\/|@[A-Za-z0-9_]{4,}|(?:\+?\d[\d\s().-]{7,}\d)/i.test(v)) return botSend(env,message.chat.id,"بیو نباید شامل لینک، آیدی یا شماره تماس باشه."); await env.LIMOO_SPY_DB.prepare("UPDATE users SET bio=?,updated_at=? WHERE telegram_id=?").bind(v,Math.floor(Date.now()/1000),String(userId)).run(); return sendProfileEditor(env,message.chat.id,userId); }
+  if (message.reply_to_message?.text?.startsWith("✍️ علایق LIMOO")) { const v=text.replace(/[\u0000-\u001F\u007F]/g,"").split(",").map(x=>x.trim()).filter(Boolean).slice(0,5).join("، ").slice(0,100); if(/https?:\/\/|www\.|t\.me\/|@[A-Za-z0-9_]{4,}|(?:\+?\d[\d\s().-]{7,}\d)/i.test(v)) return botSend(env,message.chat.id,"علایق نباید شامل لینک یا اطلاعات تماس باشه."); await env.LIMOO_SPY_DB.prepare("UPDATE users SET interests=?,updated_at=? WHERE telegram_id=?").bind(v,Math.floor(Date.now()/1000),String(userId)).run(); return sendProfileEditor(env,message.chat.id,userId); }
+  if (message.reply_to_message?.text?.startsWith("✍️ شهر (فقط خصوصی)")) { const v=text.replace(/[\u0000-\u001F\u007F]/g,"").trim().slice(0,40); if(!v || /[0-9@]|https?:\/\/|www\./i.test(v)) return botSend(env,message.chat.id,"فقط نام شهر رو وارد کن؛ نشانی دقیق ننویس."); await env.LIMOO_SPY_DB.prepare("UPDATE users SET city_private=?,updated_at=? WHERE telegram_id=?").bind(v,Math.floor(Date.now()/1000),String(userId)).run(); return sendProfileEditor(env,message.chat.id,userId); }
   if (message.reply_to_message?.text?.startsWith("✍️ نام مستعار LIMOO")) {
     const displayName=text.replace(/[\u0000-\u001F\u007F]/g,"").trim().slice(0,24);
     if(displayName.length<2) return botSend(env,message.chat.id,"نام مستعار باید حداقل ۲ نویسه داشته باشه. دوباره تلاش کن.");
