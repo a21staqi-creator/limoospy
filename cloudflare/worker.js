@@ -736,7 +736,7 @@ async function socialJoinRoom(env, chatId, userId, roomId) {
     "\n\n<i>پیام متنی‌ات رو همین‌جا بفرست تا برای اعضای فعال همین اتاق نمایش داده بشه.</i>",
     { inline_keyboard: [
       [{ text: "👥 اعضای جمع", callback_data: "social:members" }, { text: "🕘 تاریخچه", callback_data: "social:history" }],
-      [{ text: muted ? "🔔 اعلان‌ها فعال‌اند؟" : "🔕 بی‌صداکردن اعلان‌ها", callback_data: "social:mute" }],
+      [{ text: muted ? "🔔 فعال‌کردن اعلان‌ها" : "🔕 بی‌صداکردن اعلان‌ها", callback_data: "social:mute" }],
       [{ text: "🛡️ امنیت و گزارش", callback_data: "social:privacy" }, { text: "📜 قوانین", callback_data: "social:rules" }],
       [{ text: "🚪 خروج از جمع", callback_data: "social:leave", style: "danger" }],
       [{ text: "🪩 انتخاب جمع دیگر", callback_data: "social:discover" }, { text: "🏠 خانه", callback_data: "home" }],
