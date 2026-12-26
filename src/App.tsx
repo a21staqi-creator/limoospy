@@ -145,7 +145,7 @@ function mapRemoteRoom(remote: RemoteRoom, profile: UserProfile, fallback?: Room
 }
 
 
-function makeRemoteMatchResult(game: RemoteGameState, match: ActiveMatch, playerId: string): MatchResult | null {
+function makeRemoteMatchResult(game: RemoteGameState, match: ActiveMatch): MatchResult | null {
   const result = game.result;
   if (!result) return null;
   const isSpy = match.myAssignment.role === 'spy';
@@ -457,7 +457,7 @@ export default function App() {
         if (remote.status === 'finished' && remote.result && remoteResultApplied.current !== remote.id) {
           remoteResultApplied.current = remote.id;
           const currentMatch = match;
-          const result = makeRemoteMatchResult(remote, currentMatch, profile.id);
+          const result = makeRemoteMatchResult(remote, currentMatch);
           if (result) {
             setMatch((previous) => previous?.roomCode === room.code ? { ...previous, result, remainingSeconds: 0 } : previous);
             const won = (currentMatch.myAssignment.role === 'spy' && result.winningTeam === 'spies') ||
