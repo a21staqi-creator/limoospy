@@ -1,89 +1,88 @@
-# LIMOO — Product Direction & Social Core
+# LIMOO — Product Direction
 
-## Product priority
+## Product split (critical)
 
-LIMOO is a social entertainment platform. The primary destination is **گفت‌وگوی ناشناسِ موضوعی و مدیریت‌شده**. The Spy game is a small secondary activity, not the home screen and not the product identity.
+LIMOO has two distinct experiences inside one Telegram bot. Do not merge them.
 
-Priority order:
-1. Social Lounge (primary)
-2. Topic-based anonymous group rooms
-3. Profile, reputation, preferences and safety controls
-4. Discover / interests / community activities
-5. Games hub (Spy is one small game)
+### 1. Native Telegram bot — the social product
+The **main product is anonymous chat inside the Telegram bot itself**, inspired by the polished onboarding and guided flows of anonymous-chat bots such as Mongram. Users must be able to use chat without opening the Mini App.
 
-## UX and visual system
+Bot-native features:
+- Anonymous, topic-based group chat rooms with pseudonymous display names.
+- Browse available rooms, join, leave, pause notifications and see room rules.
+- Guided profile setup and editing with inline buttons and step-by-step prompts; never force users to memorize slash commands.
+- Conversation controls: report, block, mute, leave and request moderator help.
+- A proper home menu, profile, preferences, safety center, help and support.
+- Thoughtful Persian copy, clear confirmations, empty states and error recovery.
 
-- Brand: LIMOO. Dark premium foundation: `#080B12`, `#0A0E1A`; lemon accent `#C6F432`; supporting glass tints in violet, cyan, blue and amber.
-- Use translucent glass surfaces, subtle gradient borders, soft colored glows, layered depth, restrained motion and skeleton/loading states.
-- Persian-first RTL layout. Use consistent Persian punctuation, half-spaces, short polished microcopy, clear empty/error/success states, and no raw developer commands in normal user journeys.
-- Telegram chat menus must use clean inline/reply keyboards (Telegram does not support arbitrary glass styling in native chat). The Mini App provides the full glass UI.
-- Remove the persistent bottom Mini App keyboard button. Open the Mini App only from an explicit in-chat action/command (e.g. /app); never advertise a broken persistent menu button.
-- Native bot and Mini App are separate interfaces over the same account and backend. Neither is mandatory for every feature.
+Because this service may be used by teenagers, launch with moderated group rooms rather than random private 1:1 stranger matching. Never reveal Telegram IDs, usernames, phone numbers, profile links or other identifying account data. Start text-only; disallow sharing contact details, location, external links, media and files in public rooms. Add rate limits, spam controls, reporting and moderator escalation. Anonymity must not be presented as a guarantee of safety.
 
-## Primary social experience
+### 2. Mini App — games only
+The existing Mini App remains the **game environment**:
+- Spy game and future party games.
+- Game rooms, roles, votes, rounds, scores and game-related profile stats.
+- Launch it only from an explicit in-chat button/command.
+- Remove the persistent bottom Mini App keyboard button. Do not move anonymous chat into the Mini App or redesign the Mini App as the chat home.
 
-Home screen should lead with:
-- **گفت‌وگوی جمعی ناشناس** — topic-based rooms with pseudonymous display identities.
-- **اتاق‌های موضوعی** — curated interests and moderated community rooms.
-- **اتاق‌های فعال** — room discovery with participant count and topic.
-- **پروفایل من** — display name, avatar, interests, activity, badges and privacy controls.
-- **بازی‌ها** — secondary section; Spy is listed here, not featured as the main product.
+The bot and Mini App may share Telegram identity and account records, but each has its own user experience and responsibilities.
 
-### Safety and privacy requirements
+## Bot information architecture
 
-This product may be used by teenagers. Do not build roulette-style private 1:1 matching with unknown strangers or facilitate private contact exchange. Use moderated group rooms instead:
-- Pseudonyms are shown; Telegram numeric IDs, usernames, phone numbers and profile links are never exposed to other participants.
-- No direct messages between strangers, no location sharing, and no contact exchange prompts.
-- Text-only initially; no image, video, audio, file, external-link or invite-link sharing in public rooms.
-- Per-user rate limits, flood controls, message length limits, cooldowns and spam filtering.
-- Report, block, leave, mute and moderator escalation controls are visible and easy to reach.
-- Moderation actions are auditable; reported content is retained only as needed for review and abuse handling.
-- Clear community rules, age-appropriate topics and active moderation. Do not imply that anonymity guarantees safety.
-- No fake human accounts or undisclosed AI participants. Any AI helper must be explicitly labelled.
+Main menu (native Telegram inline keyboard):
+1. 💬 گفت‌وگوی ناشناس
+2. 🪩 اتاق‌های موضوعی
+3. 👤 پروفایل من
+4. 🏆 اعتبار و دستاوردها
+5. ⚙️ تنظیمات و حریم خصوصی
+6. 🎮 بازی‌ها
+7. 🆘 راهنما و پشتیبانی
 
-## Profile
+The «گفت‌وگوی ناشناس» action opens a guided bot-native flow, not a Web App:
+- Explain the room rules and pseudonymous identity.
+- Show topic/room discovery.
+- Let the user join a moderated room.
+- Provide a persistent inline control message for leave, mute, report and help.
+- Messages are sent and received in the Telegram private bot conversation, while room membership and messages are stored server-side.
 
-A profile is a real interactive section, not a command tutorial:
-- Profile overview card with display name, avatar, level/XP, badges and activity summary.
-- Edit name via button -> prompt/state -> save; never require users to know /name.
+## Profile UX
+
+A profile is a separate guided section:
+- Display name, avatar if supported, level/reputation and activity.
+- Edit name by pressing a button, then replying to the prompt.
 - Interests and notification preferences.
-- Privacy and safety center: blocked users, reports/help, account controls.
-- In the bot, use an inline menu and guided prompts; in Mini App, use glass cards and proper form validation.
+- Privacy, blocked users, reports and help.
+- Do not expose raw commands as the primary user journey.
 
-## Bot copy and navigation
+## Visual and writing system
 
-Tone: confident, welcoming, concise Persian. Avoid generic replies such as "پیامت دریافت شد" for unsupported actions; show clear next steps and helpful buttons.
+- Brand spelling: LIMOO.
+- Dark foundation: `#080B12`, `#0A0E1A`; lemon accent `#C6F432`; supporting violet, cyan, blue and amber highlights.
+- The Mini App can use true glassmorphism, translucent panels, gradient borders, soft glows and motion.
+- Native Telegram keyboards cannot be arbitrarily styled as glass; use elegant inline buttons, emoji, spacing and concise premium copy that match the brand.
+- Persian-first RTL, correct half-spaces, punctuation, concise microcopy, consistent terms and polished success/error/empty states.
+- Never send generic fallback text such as «پیامت دریافت شد» when the action is unsupported. Explain the next step.
+
 Suggested welcome:
-«🍋 به LIMOO خوش اومدی
-اینجا می‌تونی وارد جمع‌های موضوعی بشی، با هویت نمایشی خودت گفتگو کنی، آدم‌های هم‌سلیقه پیدا کنی و گاهی هم بازی کنی.
-از یک گفت‌وگوی خوب شروع کنیم؟»
+«🍋 به LIMOO خوش اومدی!
+اینجا می‌تونی با یک هویت نمایشی وارد جمع‌های موضوعی بشی، گفت‌وگو کنی و آدم‌های هم‌سلیقه‌ات رو در اتاق‌های مدیریت‌شده پیدا کنی.
+از کجا شروع کنیم؟»
 
-Main navigation:
-- 💬 گفت‌وگوی ناشناس
-- 🪩 اتاق‌های موضوعی
-- 👤 پروفایل من
-- 🏆 دستاوردها
-- 🎮 بازی‌ها
-- ⚙️ تنظیمات و امنیت
-- 🆘 راهنما و پشتیبانی
+## Implementation phases
 
-## Delivery plan
+### Phase 1 — bot-native social foundation
+- Replace the game-first bot home menu and welcome message with the social-first menu above.
+- Add a dedicated guided profile flow.
+- Add bot-native room discovery, join/leave and text messaging.
+- Store membership and messages in D1; enforce room membership on every operation.
+- Add report/block/mute/moderation controls, message rate limits and audit records.
+- Keep the Mini App launch as a separate «🎮 ورود به بازی‌ها» action only.
 
-### Phase 1 — product shell
-- Rework bot welcome/menu/copy around social lounge.
-- Remove game-first positioning and persistent Mini App keyboard.
-- Add a dedicated Mini App entry action only where explicitly requested.
-- Rebuild Mini App home and navigation around Social Lounge.
-
-### Phase 2 — social backend
-- Design D1 tables for rooms, memberships, messages, reports, blocks, moderation actions and per-user rate limits.
-- Add authenticated room discovery, join/leave, send/list messages, report/block and moderator endpoints.
-- Enforce membership and safety rules server-side; never trust client-supplied Telegram IDs.
-
-### Phase 3 — polish
-- Profile, interests, badges, room discovery filters, empty/loading/error states, accessibility and RTL QA.
-- Keep Spy game accessible under Games without dominating the home screen.
+### Phase 2 — quality and scale
+- Topic filters, room activity, reputation, achievements and notification preferences.
+- Robust Telegram delivery retries and clear states for users who have not started the bot.
+- Admin moderation queue, user reports and abuse controls.
+- Accessibility, RTL and multi-account tests.
 
 ## Release gate
 
-Do not claim the social chat is live until migrations are applied, API endpoints are deployed, Mini App build succeeds, and multi-account Telegram tests verify room membership, message isolation, reporting, blocking and moderation.
+Do not claim anonymous chat is live until D1 migrations are applied, bot-native room and messaging handlers are deployed, and multi-account Telegram tests verify room isolation, pseudonym privacy, rate limits, leave/block/report flows and moderator actions. The Mini App must remain game-focused throughout.
