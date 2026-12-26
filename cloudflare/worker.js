@@ -328,13 +328,18 @@ async function telegramApi(env, method, payload) {
 
 function botHomeKeyboard(isAdmin = false) {
   const rows = [
-    [{ text: "💬 گفت‌وگوی ناشناس", callback_data: "social:discover" }],
-    [{ text: "🪩 اتاق‌های موضوعی", callback_data: "social:discover" }],
-    [{ text: "👤 پروفایل من", callback_data: "profile" }, { text: "🏆 آمار من", callback_data: "profile:stats" }],
-    [{ text: "⚙️ حریم خصوصی و امنیت", callback_data: "social:privacy" }, { text: "🆘 راهنما", callback_data: "social:help" }],
-    [{ text: "🎮 بازی‌ها", callback_data: "social:games" }],
+    [{ text: "💬 شروع گفت‌وگوی ناشناس", callback_data: "social:discover", style: "primary" }],
+    [
+      { text: "🪩 کشف اتاق‌ها", callback_data: "social:discover" },
+      { text: "👤 پروفایل من", callback_data: "profile" },
+    ],
+    [
+      { text: "⚙️ حریم خصوصی", callback_data: "social:privacy" },
+      { text: "🆘 راهنما", callback_data: "social:help" },
+    ],
+    [{ text: "🎮 دنیای بازی‌ها", callback_data: "social:games", style: "success" }],
   ];
-  if (isAdmin) rows.push([{ text: "🛡️ پنل مدیریت", callback_data: "admin:home" }]);
+  if (isAdmin) rows.push([{ text: "🛡️ مدیریت LIMOO", callback_data: "admin:home", style: "danger" }]);
   return { inline_keyboard: rows };
 }
 
@@ -345,12 +350,9 @@ function isBotOwner(env, userId) {
 async function sendBotHome(env, chatId, compact = false, userId = "") {
   const owner = isBotOwner(env, userId);
   const text = compact
-    ? "<b>🍋 LIMOO | خانه</b>\nاز جمع‌های موضوعی یا بازی‌ها شروع کن."
-    : "<b>🍋 به LIMOO خوش اومدی!</b>\n<code>YOUR SPACE. YOUR PACE.</code>\n\nاینجا می‌تونی با یک نام مستعار وارد جمع‌های موضوعی بشی، گفت‌وگو کنی و آدم‌های هم‌سلیقه پیدا کنی.\n\n🔒 هویت تلگرامت برای اعضای اتاق نمایش داده نمی‌شه.\n💬 چت داخل همین رباته؛ برای بازی هم Mini App جداگانه داریم.\n\n<b>از کجا شروع کنیم؟</b>";
+    ? "<b>🍋 LIMOO</b>  <code>COMMUNITY</code>\n\nبه فضای خودت خوش اومدی. از منوی پایین یک مسیر انتخاب کن."
+    : "<b>🍋 LIMOO COMMUNITY</b>\n<code>MEET • TALK • DISCOVER</code>\n\nیه جمع تازه برای گفت‌وگوهای موضوعی؛ با نام مستعار، بدون نمایش آیدی تلگرام.\n\n<blockquote>💬 گفت‌وگوها داخل همین ربات\n🪩 اتاق‌های موضوعی و جمع‌های فعال\n👤 پروفایل قابل تنظیم با آواتار\n🛡️ گزارش و کنترل حریم خصوصی</blockquote>\n\n<i>برای شروع، دکمه اصلی رو بزن.</i>";
   await botSend(env, chatId, text, botHomeKeyboard(owner));
-  if (owner) await botSend(env, chatId, "🛡️ <b>دسترسی مدیر اصلی فعال است.</b>", {
-    inline_keyboard: [[{ text: "باز کردن پنل مدیریت", callback_data: "admin:home" }], [{ text: "صف گزارش‌های چت", callback_data: "social:moderation" }]]
-  });
 }
 
 async function adminStats(env) {
@@ -571,10 +573,10 @@ async function ensureBotUser(env, from) {
 async function sendSocialRooms(env, chatId, userId) {
   await ensureBotUser(env,{id:userId});
   const rooms = await env.LIMOO_SPY_DB.prepare("SELECT r.id,r.title,r.description,r.max_members,COUNT(CASE WHEN m.status='active' THEN 1 END) AS members FROM social_rooms r LEFT JOIN social_memberships m ON m.room_id=r.id WHERE r.is_active=1 GROUP BY r.id ORDER BY r.id").all();
-  const rows = (rooms.results || []).map(r => [{text:`💬 ${r.title} · ${r.members}/${r.max_members}`,callback_data:`social:join:${r.id}`}]);
-  rows.push([{text:"📜 قوانین اتاق‌ها",callback_data:"social:rules"}],[{text:"↩️ منوی اصلی",callback_data:"home"}]);
+  const rows = (rooms.results || []).map(r => [{text:`✦ ${r.title}   ·   ${r.members}/${r.max_members}`,callback_data:`social:join:${r.id}`,style:"success"}]);
+  rows.push([{text:"📜 قوانین و امنیت",callback_data:"social:rules"}],[{text:"⌂ خانه",callback_data:"home"}]);
   const details=(rooms.results||[]).map(r=>`• <b>${escapeHtml(r.title)}</b> — ${escapeHtml(r.description)}`).join("\n");
-  return botSend(env,chatId,`<b>🪩 اتاق‌های LIMOO</b>\nجمع موردعلاقه‌ات رو انتخاب کن. گفت‌وگوها گروهی و با نام مستعار انجام می‌شن.\n\n${details || "فعلاً اتاقی در دسترس نیست."}\n\nبرای ورود روی نام اتاق بزن.`,{inline_keyboard:rows});
+  return botSend(env,chatId,`<b>🪩 کشف جمع‌ها</b>\n<code>TOPIC ROOMS</code>\n\nهر اتاق، یک موضوع و یک جمع تازه‌ست. یکی رو انتخاب کن تا وارد گفت‌وگو بشی.\n\n${details || "فعلاً اتاقی در دسترس نیست."}\n\n<i>اعضای اتاق فقط نام مستعار و آواتار انتخابی تو رو می‌بینن.</i>`,{inline_keyboard:rows});
 }
 async function socialJoinRoom(env,chatId,userId,roomId) {
   const room=await env.LIMOO_SPY_DB.prepare("SELECT * FROM social_rooms WHERE id=? AND is_active=1").bind(roomId).first();
@@ -594,7 +596,7 @@ async function socialJoinRoom(env,chatId,userId,roomId) {
   const history=await env.LIMOO_SPY_DB.prepare("SELECT display_name,body,created_at FROM social_messages WHERE room_id=? AND status='visible' ORDER BY created_at DESC LIMIT 8").bind(roomId).all();
   const transcript=(history.results||[]).reverse().map(m=>`<b>${escapeHtml(m.display_name)}</b>: ${escapeHtml(m.body)}`).join("\n");
   return botSend(env,chatId,`<b>💬 وارد ${escapeHtml(room.title)} شدی</b>\nنام نمایشی تو: <b>${escapeHtml(account?.display_name||"لیمو")}</b>\n\n${transcript || "هنوز گفت‌وگویی شروع نشده؛ اولین پیام رو تو بفرست."}\n\n<i>پیام متنی‌ات رو همین‌جا ارسال کن؛ برای همه اعضای فعال اتاق نمایش داده می‌شه.</i>`,{inline_keyboard:[
-    [{text:"🚪 خروج از اتاق",callback_data:"social:leave"},{text:"🔕 بی‌صدا / فعال",callback_data:"social:mute"}],
+    [{text:"🚪 خروج از اتاق",callback_data:"social:leave",style:"danger"},{text:"🔕 اعلان‌ها",callback_data:"social:mute"}],
     [{text:"🚩 قوانین و گزارش",callback_data:"social:rules"},{text:"🪩 اتاق‌های دیگر",callback_data:"social:discover"}],
   ]});
 }
@@ -623,7 +625,7 @@ async function handleSocialText(env,message,userId,text) {
     .bind(id,active.room_id,String(userId),account.display_name,clean,now).run();
   await env.LIMOO_SPY_DB.prepare("UPDATE social_memberships SET last_message_at=? WHERE room_id=? AND telegram_id=?").bind(now,active.room_id,String(userId)).run();
   const recipients=await env.LIMOO_SPY_DB.prepare("SELECT m.telegram_id FROM social_memberships m WHERE m.room_id=? AND m.status='active' AND m.telegram_id<>? AND m.muted_until<? AND NOT EXISTS (SELECT 1 FROM social_blocks b WHERE b.blocker_telegram_id=m.telegram_id AND b.blocked_telegram_id=?) AND NOT EXISTS (SELECT 1 FROM social_blocks b WHERE b.blocker_telegram_id=? AND b.blocked_telegram_id=m.telegram_id)").bind(active.room_id,String(userId),now,String(userId),String(userId)).all();
-  const markup={inline_keyboard:[[{text:"🚩 گزارش پیام",callback_data:`social:report:${id}`},{text:"⛔ مسدودکردن فرستنده",callback_data:`social:block:${userId}`}]]};
+  const markup={inline_keyboard:[[{text:"🚩 گزارش پیام",callback_data:`social:report:${id}`,style:"danger"},{text:"⛔ مسدودکردن",callback_data:`social:block:${userId}`,style:"danger"}]]};
   for (const recipient of (recipients.results||[])) { await botSend(env,recipient.telegram_id,"<b>"+escapeHtml(account.display_name)+"</b> · <i>"+escapeHtml(active.title)+"</i>\n"+escapeHtml(clean),markup); }
   return botSend(env,message.chat.id,"پیامت به اعضای فعال اتاق ارسال شد.",{inline_keyboard:[
     [{text:"🚪 خروج",callback_data:"social:leave"},{text:"🔕 بی‌صدا",callback_data:"social:mute"}],
