@@ -777,6 +777,8 @@ async function handleSocialCallback(env,chatId,userId,data) {
   if(action==="discover") return sendSocialRooms(env,chatId,userId);
   if(action==="join") return socialJoinRoom(env,chatId,userId,Number(parts[2]));
   if(action==="leave") return socialLeaveRoom(env,chatId,userId);
+  if(action==="history") return sendSocialHistory(env,chatId,userId);
+  if(action==="current") { const active=await socialCurrentRoom(env,userId); return active ? socialJoinRoom(env,chatId,userId,active.room_id) : sendSocialRooms(env,chatId,userId); }
   if(action==="rules") return botSend(env,chatId,"<b>🔒 قوانین گفت‌وگوی LIMOO</b>\n۱. هویت واقعی، شماره، آیدی و لینک شخصی را منتشر نکن.\n۲. ارسال لینک، فایل، تصویر، صدا و اطلاعات تماس در اتاق‌ها غیرفعال است.\n۳. احترام و گفت‌وگوی سالم الزامی است.\n۴. پیام نامناسب را گزارش یا فرستنده را مسدود کن.\n۵. مدیران می‌توانند محتوای گزارش‌شده را بررسی و حذف کنند.\n\nنام مستعار به معنی تضمین امنیت کامل نیست؛ اطلاعات شخصی‌ات را به اشتراک نگذار.",{inline_keyboard:[[{text:"🪩 انتخاب اتاق",callback_data:"social:discover"}],[{text:"🏠 خانه",callback_data:"home"}]]});
   if(action==="help") return botSend(env,chatId,"<b>🆘 راهنمای LIMOO</b>\nبرای گفتگو، اتاق موضوعی انتخاب کن و پیام متنی‌ات را همین‌جا بفرست. کنترل خروج، بی‌صداکردن و گزارش همیشه در دسترس است.",{inline_keyboard:[[{text:"انتخاب اتاق",callback_data:"social:discover"}],[{text:"پروفایل",callback_data:"profile"}]]});
   if(action==="profile") return sendBotProfile(env,chatId,userId);
