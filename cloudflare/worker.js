@@ -391,6 +391,161 @@ async function sendAdminPanel(env, chatId) {
   });
 }
 
+
+async function botRoomCall(env, code, actorId, action, method = "GET", body = undefined) {
+  const normalized = String(code || "").toUpperCase();
+  if (!/^[A-Z0-9]{6}$/.test(normalized)) return { ok: false, error: "کد اتاق باید ۶ حرف یا عدد باشد." };
+  const stub = env.ROOMS.get(env.ROOMS.idFromName(normalized));
+  const target = new URL(`https://room.internal/${normalized}/${action}`);
+  target.searchParams.set("actorId", String(actorId));
+  const response = await stub.fetch(new Request(target, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: method === "POST" ? JSON.stringify(body || {}) : undefined,
+  }));
+  return response.json().catch(() => ({ ok: false, error: "پاسخ سرور قابل خواندن نبود." }));
+}
+
+async function botGetAccount(env, userId) {
+  return env.LIMOO_SPY_DB.prepare(
+    "SELECT telegram_id, display_name, xp, games_played, games_won FROM users WHERE telegram_id = ?"
+  ).bind(String(userId)).first();
+}
+
+async function botSend(env, chatId, text, replyMarkup = undefined) {
+  return telegramApi(env, "sendMessage", {
+    chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true,
+    ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+  });
+}
+
+function botRoomKeyboard(code, isHost = false) {
+  const rows = [
+    [{ text: "✅ آماده‌ام", callback_data: `game:ready:${code}` }, { text: "🔄 وضعیت اتاق", callback_data: `game:status:${code}` }],
+    [{ text: "🎭 دریافت نقش محرمانه", callback_data: `game:role:${code}` }],
+  ];
+  if (isHost) rows.unshift([{ text: "🚀 شروع عملیات", callback_data: `game:begin:${code}` }]);
+  return { inline_keyboard: rows };
+}
+
+async function botSendRoom(env, chatId, room) {
+  const players = room.players || [];
+  const lines = players.map((p, i) => `${i + 1}. ${escapeHtml(p.displayName)} ${p.isHost ? "👑" : ""} ${p.isReady ? "🟢" : "⚪"}`);
+  const text = `<b>🎮 اتاق LIMOO SPY</b>\nکد ورود: <code>${room.code}</code>\nوضعیت: ${room.status === "waiting" ? "در انتظار" : room.status === "playing" ? "در حال بازی" : room.status}\nبازیکنان: <b>${players.length}/${room.maxPlayers}</b>\n\n${lines.join("\n")}\n\nبرای دعوت دوستان، کد اتاق را برایشان بفرست. آن‌ها باید ابتدا ربات را Start کنند و سپس <code>/join ${room.code}</code> را بزنند.`;
+  return botSend(env, chatId, text, botRoomKeyboard(room.code, room.isHost));
+}
+
+function escapeHtml(value) {
+  return String(value || "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+}
+
+async function botSendPrivateRole(env, code, playerId, displayName) {
+  const role = await botRoomCall(env, code, playerId, "role", "GET");
+  if (!role.ok || !role.assignment) return false;
+  const assignment = role.assignment;
+  const text = assignment.role === "spy"
+    ? `<b>🕵️ نقش محرمانه شما: جاسوس</b>\nدسته‌بندی: <b>${escapeHtml(assignment.categoryLabel)}</b>\n\nکلمه مخفی را نمی‌دانی. با دقت به گفت‌وگوها گوش کن و تلاش کن هویتت فاش نشود.\n\n<i>این پیام را به هیچ‌کس نشان نده.</i>`
+    : `<b>🛡️ نقش محرمانه شما: شهروند</b>\nکلمه مخفی: <tg-spoiler><b>${escapeHtml(assignment.secretWord)}</b></tg-spoiler>\nدسته‌بندی: <b>${escapeHtml(assignment.categoryLabel)}</b>\n\nبا سؤال‌های هوشمندانه جاسوس را پیدا کن؛ کلمه را مستقیم لو نده.\n\n<i>این پیام خصوصی است.</i>`;
+  await botSend(env, playerId, text);
+  return true;
+}
+
+async function botBroadcastResult(env, gameId, result) {
+  const q = await env.LIMOO_SPY_DB.prepare("SELECT telegram_id FROM game_players WHERE game_id = ?").bind(gameId).all();
+  const ids = (q.results || []).map((p) => p.telegram_id);
+  const winner = result.winningTeam === "spies" ? "🕵️ تیم جاسوس‌ها" : "🛡️ شهروندها";
+  const reason = result.reason === "spy_guessed_word" ? "جاسوس کلمه را درست حدس زد." :
+    result.reason === "wrong_accusation" ? "شهروندها فرد اشتباهی را انتخاب کردند." :
+    result.reason === "tie" ? "رأی‌گیری مساوی شد." : "نتیجه عملیات مشخص شد.";
+  const text = `<b>🏁 عملیات به پایان رسید</b>\nبرنده: <b>${winner}</b>\nکلمه مخفی: <b>${escapeHtml(result.secretWord)}</b>\n${reason}`;
+  await Promise.all(ids.map((id) => botSend(env, id, text)));
+}
+
+async function botShowVoteOptions(env, chatId, code, actorId) {
+  const state = await botRoomCall(env, code, actorId, "state", "GET");
+  if (!state.ok || !state.room) return botSend(env, chatId, state.error || "اتاق پیدا نشد.");
+  const players = (state.room.players || []).filter((p) => String(p.id) !== String(actorId));
+  if (!players.length) return botSend(env, chatId, "بازیکن دیگری برای رأی دادن وجود ندارد.");
+  const keyboard = { inline_keyboard: players.map((p) => [{ text: p.displayName, callback_data: `game:vote:${code}:${p.id}` }]) };
+  return botSend(env, chatId, `<b>🗳️ انتخاب مظنون</b>\nبه کدام بازیکن رأی می‌دهی؟\nکد اتاق: <code>${code}</code>`, keyboard);
+}
+
+async function handleBotGameAction(env, chatId, userId, action, code, extra = "") {
+  const account = await botGetAccount(env, userId);
+  if (!account?.display_name) {
+    await botSend(env, chatId, "برای ساخت حساب واقعی ابتدا نام نمایشی خودت را ثبت کن:\n<code>/name نام‌دلخواه</code>\n\nشناسه تلگرام تو به حساب متصل می‌شود؛ نام تلگرامت به‌صورت خودکار عمومی نمی‌شود.");
+    return;
+  }
+  if (action === "create") {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const roomCode = makeCode();
+      const stub = env.ROOMS.get(env.ROOMS.idFromName(roomCode));
+      const response = await stub.fetch(`https://room.internal/${roomCode}/create`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: roomCode, hostId: String(userId), mode: "classic", maxPlayers: 10, isPrivate: true, category: "random" }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (response.ok && result.room) return botSendRoom(env, chatId, result.room);
+      if (response.status !== 409) return botSend(env, chatId, result.error || "ساخت اتاق انجام نشد.");
+    }
+    return botSend(env, chatId, "ساخت کد یکتا انجام نشد؛ دوباره تلاش کن.");
+  }
+  if (action === "join") {
+    const result = await botRoomCall(env, code, userId, "join", "POST", {});
+    return result.room ? botSendRoom(env, chatId, result.room) : botSend(env, chatId, result.error || "ورود به اتاق ناموفق بود.");
+  }
+  if (action === "status") {
+    const result = await botRoomCall(env, code, userId, "state", "GET");
+    return result.room ? botSendRoom(env, chatId, result.room) : botSend(env, chatId, result.error || "دریافت وضعیت اتاق ناموفق بود.");
+  }
+  if (action === "ready") {
+    const result = await botRoomCall(env, code, userId, "ready", "POST", { ready: true });
+    return result.room ? botSendRoom(env, chatId, result.room) : botSend(env, chatId, result.error || "ثبت آمادگی ناموفق بود.");
+  }
+  if (action === "begin") {
+    const result = await botRoomCall(env, code, userId, "start", "POST", {});
+    if (!result.ok) return botSend(env, chatId, result.error || "شروع بازی ناموفق بود.");
+    const q = await env.LIMOO_SPY_DB.prepare("SELECT telegram_id, display_name FROM room_players JOIN users USING (telegram_id) WHERE room_id = ?").bind(code).all();
+    const players = q.results || [];
+    await Promise.all(players.map((p) => botSendPrivateRole(env, code, p.telegram_id, p.display_name)));
+    return botSend(env, chatId, `<b>🚨 عملیات آغاز شد!</b>\nنقش محرمانه برای هر بازیکن در گفت‌وگوی خصوصی ربات ارسال شد.\n\nبرای رأی‌گیری: <code>/vote ${code}</code>\nبرای گفت‌وگو: <code>/say ${code} متن پیام</code>\nبرای دیدن وضعیت: <code>/status ${code}</code>`);
+  }
+  if (action === "role") {
+    const sent = await botSendPrivateRole(env, code, userId, account.display_name);
+    return botSend(env, chatId, sent ? "🎭 نقش محرمانه در پیام خصوصی ارسال شد." : "نقش هنوز در دسترس نیست یا عضو این مسابقه نیستی.");
+  }
+  if (action === "vote") return botShowVoteOptions(env, chatId, code, userId);
+  if (action === "cast") {
+    const result = await botRoomCall(env, code, userId, "vote", "POST", { targetId: extra });
+    if (!result.ok) return botSend(env, chatId, result.error || "ثبت رأی ناموفق بود.");
+    if (result.result) {
+      await botBroadcastResult(env, (await env.LIMOO_SPY_DB.prepare("SELECT id FROM games WHERE room_id=? ORDER BY started_at DESC LIMIT 1").bind(code).first())?.id, result.result);
+    }
+    if (result.nextPhase === "spy_guess") {
+      const g = await env.LIMOO_SPY_DB.prepare("SELECT spy_telegram_id FROM games WHERE room_id=? ORDER BY started_at DESC LIMIT 1").bind(code).first();
+      if (g?.spy_telegram_id) await botSend(env, g.spy_telegram_id, `🕵️ <b>شناسایی شدی!</b>\nبرای حدس نهایی بفرست: <code>/guess ${code} کلمه</code>`);
+    }
+    return botSend(env, chatId, result.resolved ? "رأی‌گیری انجام شد؛ نتیجه برای بازیکنان ارسال شد." : `رأی ثبت شد. ${result.voteCount}/${result.totalPlayers} رأی دریافت شده.`);
+  }
+  if (action === "guess") {
+    const result = await botRoomCall(env, code, userId, "guess", "POST", { guess: extra });
+    if (!result.ok) return botSend(env, chatId, result.error || "ثبت حدس ناموفق بود.");
+    const game = await env.LIMOO_SPY_DB.prepare("SELECT id FROM games WHERE room_id=? ORDER BY started_at DESC LIMIT 1").bind(code).first();
+    if (result.result && game?.id) await botBroadcastResult(env, game.id, result.result);
+    return botSend(env, chatId, "حدس ثبت شد. نتیجه نهایی برای بازیکنان ارسال شد.");
+  }
+  if (action === "say" || action === "ask") {
+    const result = await botRoomCall(env, code, userId, "message", "POST", { text: extra, kind: action === "ask" ? "question" : "chat" });
+    return botSend(env, chatId, result.ok ? "پیامت در گفت‌وگوی مشترک بازی ثبت شد و در Mini App هم نمایش داده می‌شود." : (result.error || "ارسال پیام ناموفق بود."));
+  }
+  if (action === "chat") {
+    const result = await botRoomCall(env, code, userId, "messages", "GET");
+    const messages = result.messages || [];
+    const text = messages.length ? messages.slice(-15).map((m) => `<b>${escapeHtml(m.senderName)}:</b> ${escapeHtml(m.text)}`).join("\n") : "هنوز پیامی در گفت‌وگو ثبت نشده است.";
+    return botSend(env, chatId, `<b>💬 گفت‌وگوی مشترک</b>\n${text}`);
+  }
+}
+
 async function handleTelegramBotUpdate(update, env) {
   if (update?.callback_query) {
     const query = update.callback_query;
