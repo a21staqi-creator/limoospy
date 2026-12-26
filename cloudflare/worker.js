@@ -348,8 +348,8 @@ async function sendBotHome(env, chatId, compact = false, userId = "") {
   const miniAppUrl = env.MINI_APP_URL || "https://limoo-spy-game.pages.dev";
   const owner = isBotOwner(env, userId);
   const text = compact
-    ? "<b>LIMOO SPY</b>\\nپرونده آماده است. برای ورود به میز عملیات، بازی را باز کن."
-    : "<b>🍋 LIMOO SPY</b>\\n<code>TRUST NO ONE.</code>\\n\\nبه اتاق عملیات خوش آمدی.\\nاینجا هر بازیکن رازی دارد و یک نفر حقیقت را پنهان می‌کند.\\n\\n🎭 نقش محرمانه بگیر، سرنخ‌ها را بررسی کن و جاسوس را پیدا کن.\\n\\n<i>آماده‌ای وارد بازی شوی؟</i>";
+    ? "<b>LIMOO SPY</b>\nپرونده آماده است. برای ورود به میز عملیات، بازی را باز کن."
+    : "<b>🍋 LIMOO SPY</b>\n<code>TRUST NO ONE.</code>\n\nبه اتاق عملیات خوش آمدی.\nاینجا هر بازیکن رازی دارد و یک نفر حقیقت را پنهان می‌کند.\n\n🎭 نقش محرمانه بگیر، سرنخ‌ها را بررسی کن و جاسوس را پیدا کن.\n\n<i>آماده‌ای وارد بازی شوی؟</i>";
   await telegramApi(env, "sendMessage", {
     chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true,
     reply_markup: botHomeKeyboard(miniAppUrl, owner),
@@ -357,7 +357,7 @@ async function sendBotHome(env, chatId, compact = false, userId = "") {
   if (owner) {
     await telegramApi(env, "sendMessage", {
       chat_id: chatId,
-      text: "🛡️ <b>مالک اصلی شناسایی شد.</b>\\nدسترسی مدیریت فقط به شناسه مالک ثبت‌شده محدود است.",
+      text: "🛡️ <b>مالک اصلی شناسایی شد.</b>\nدسترسی مدیریت فقط به شناسه مالک ثبت‌شده محدود است.",
       parse_mode: "HTML",
       reply_markup: { inline_keyboard: [[{ text: "باز کردن پنل مدیریت", callback_data: "admin:home" }]] },
     });
@@ -379,8 +379,8 @@ async function adminStats(env) {
 async function sendAdminPanel(env, chatId) {
   const stats = await adminStats(env).catch(() => null);
   const body = stats
-    ? `<b>🛡️ LIMOO SPY | مرکز فرماندهی</b>\\n<code>OWNER ACCESS • VERIFIED</code>\\n\\n👥 کاربران ثبت‌شده: <b>${stats.users}</b>\\n🚪 کل اتاق‌ها: <b>${stats.rooms}</b>\\n🟢 اتاق‌های فعال: <b>${stats.active}</b>\\n🎮 کل مسابقه‌ها: <b>${stats.games}</b>\\n🏁 مسابقه‌های تمام‌شده: <b>${stats.finished}</b>\\n\\n<i>وضعیت آمار از پایگاه داده زنده خوانده شده است.</i>`
-    : "<b>🛡️ مرکز فرماندهی</b>\\nدریافت آمار پایگاه داده ناموفق بود. دوباره تلاش کن.";
+    ? `<b>🛡️ LIMOO SPY | مرکز فرماندهی</b>\n<code>OWNER ACCESS • VERIFIED</code>\n\n👥 کاربران ثبت‌شده: <b>${stats.users}</b>\n🚪 کل اتاق‌ها: <b>${stats.rooms}</b>\n🟢 اتاق‌های فعال: <b>${stats.active}</b>\n🎮 کل مسابقه‌ها: <b>${stats.games}</b>\n🏁 مسابقه‌های تمام‌شده: <b>${stats.finished}</b>\n\n<i>وضعیت آمار از پایگاه داده زنده خوانده شده است.</i>`
+    : "<b>🛡️ مرکز فرماندهی</b>\nدریافت آمار پایگاه داده ناموفق بود. دوباره تلاش کن.";
   return telegramApi(env, "sendMessage", {
     chat_id: chatId, text: body, parse_mode: "HTML",
     reply_markup: { inline_keyboard: [
@@ -407,17 +407,17 @@ async function handleTelegramBotUpdate(update, env) {
       if (data === "admin:home" || data === "admin:refresh") return sendAdminPanel(env, chatId);
       if (data === "admin:home_menu") return sendBotHome(env, chatId, false, userId);
       const stats = await adminStats(env).catch(() => null);
-      let text = "<b>🛡️ گزارش مدیریتی</b>\\nاطلاعات در دسترس نیست.";
-      if (stats && data === "admin:users") text = `<b>👥 گزارش کاربران</b>\\nکاربران ثبت‌شده: <b>${stats.users}</b>`;
-      if (stats && data === "admin:games") text = `<b>🎮 گزارش مسابقه‌ها</b>\\nکل مسابقه‌ها: <b>${stats.games}</b>\\nتمام‌شده: <b>${stats.finished}</b>`;
-      if (stats && data === "admin:rooms") text = `<b>🚪 گزارش اتاق‌ها</b>\\nکل اتاق‌ها: <b>${stats.rooms}</b>\\nفعال: <b>${stats.active}</b>`;
+      let text = "<b>🛡️ گزارش مدیریتی</b>\nاطلاعات در دسترس نیست.";
+      if (stats && data === "admin:users") text = `<b>👥 گزارش کاربران</b>\nکاربران ثبت‌شده: <b>${stats.users}</b>`;
+      if (stats && data === "admin:games") text = `<b>🎮 گزارش مسابقه‌ها</b>\nکل مسابقه‌ها: <b>${stats.games}</b>\nتمام‌شده: <b>${stats.finished}</b>`;
+      if (stats && data === "admin:rooms") text = `<b>🚪 گزارش اتاق‌ها</b>\nکل اتاق‌ها: <b>${stats.rooms}</b>\nفعال: <b>${stats.active}</b>`;
       return telegramApi(env, "sendMessage", { chat_id: chatId, text, parse_mode: "HTML",
         reply_markup: { inline_keyboard: [[{ text: "↩️ بازگشت به پنل", callback_data: "admin:home" }]] } });
     }
     const pages = {
-      rules: "<b>📜 قوانین LIMOO SPY</b>\\n۱. هر بازیکن نقش محرمانه خودش را دریافت می‌کند.\\n۲. شهروندها یک کلمه مشترک می‌بینند؛ جاسوس باید آن را کشف کند.\\n۳. با پرسش و گفت‌وگو، به همدیگر شک کنید.\\n۴. در رأی‌گیری، فرد مشکوک را انتخاب کنید.\\n۵. اگر جاسوس شناسایی شد، فرصت حدس کلمه را دارد.",
-      help: "<b>🕵️ راهنمای عملیات</b>\\nاز دکمه «ورود به بازی» استفاده کن. نام نمایشی دلخواهت را بساز، یک اتاق عمومی یا خصوصی ایجاد کن یا با کد وارد اتاق دوستانت شو.\\n\\nبرای شروع مسابقه، حداقل ۴ بازیکن باید آماده باشند.",
-      profile: "<b>👤 پروفایل مأمور</b>\\nپروفایل، سطح، امتیازها و آمار بازی داخل مینی‌اپ نمایش داده می‌شود. ورود با شناسه عددی تلگرام انجام می‌شود و نام نمایشی را خودت انتخاب می‌کنی. هیچ رمز یک‌بارمصرف یا پیام ورود ارسال نمی‌شود.",
+      rules: "<b>📜 قوانین LIMOO SPY</b>\n۱. هر بازیکن نقش محرمانه خودش را دریافت می‌کند.\n۲. شهروندها یک کلمه مشترک می‌بینند؛ جاسوس باید آن را کشف کند.\n۳. با پرسش و گفت‌وگو، به همدیگر شک کنید.\n۴. در رأی‌گیری، فرد مشکوک را انتخاب کنید.\n۵. اگر جاسوس شناسایی شد، فرصت حدس کلمه را دارد.",
+      help: "<b>🕵️ راهنمای عملیات</b>\nاز دکمه «ورود به بازی» استفاده کن. نام نمایشی دلخواهت را بساز، یک اتاق عمومی یا خصوصی ایجاد کن یا با کد وارد اتاق دوستانت شو.\n\nبرای شروع مسابقه، حداقل ۴ بازیکن باید آماده باشند.",
+      profile: "<b>👤 پروفایل مأمور</b>\nپروفایل، سطح، امتیازها و آمار بازی داخل مینی‌اپ نمایش داده می‌شود. ورود با شناسه عددی تلگرام انجام می‌شود و نام نمایشی را خودت انتخاب می‌کنی. هیچ رمز یک‌بارمصرف یا پیام ورود ارسال نمی‌شود.",
     };
     if (data === "rules" || data === "help" || data === "profile") {
       await telegramApi(env, "sendMessage", {
@@ -436,7 +436,7 @@ async function handleTelegramBotUpdate(update, env) {
   const message = update?.message;
   if (!message || message.chat?.type !== "private" || message.from?.is_bot) return;
   const text = typeof message.text === "string" ? message.text.trim() : "";
-  const command = text.split(/\\s+/, 1)[0].split("@")[0].toLowerCase();
+  const command = text.split(/\s+/, 1)[0].split("@")[0].toLowerCase();
   const userId = message.from.id;
   if (["/start", "/play", "/menu"].includes(command)) {
     await sendBotHome(env, message.chat.id, command === "/play", userId);
@@ -449,21 +449,21 @@ async function handleTelegramBotUpdate(update, env) {
   } else if (command === "/help") {
     await telegramApi(env, "sendMessage", {
       chat_id: message.chat.id,
-      text: "<b>🕵️ راهنمای LIMOO SPY</b>\\nبرای ورود به بازی، دکمه زیر را بزن. از داخل مینی‌اپ می‌توانی اتاق بسازی، با کد وارد شوی، نقش محرمانه بگیری و بازی کنی.",
+      text: "<b>🕵️ راهنمای LIMOO SPY</b>\nبرای ورود به بازی، دکمه زیر را بزن. از داخل مینی‌اپ می‌توانی اتاق بسازی، با کد وارد شوی، نقش محرمانه بگیری و بازی کنی.",
       parse_mode: "HTML",
       reply_markup: botHomeKeyboard(env.MINI_APP_URL || "https://limoo-spy-game.pages.dev", isBotOwner(env, userId)),
     });
   } else if (command === "/rules") {
     await telegramApi(env, "sendMessage", {
       chat_id: message.chat.id,
-      text: "<b>📜 قوانین کوتاه</b>\\nحداقل ۴ نفر وارد اتاق می‌شوند. سرور نقش‌ها را مخفیانه تقسیم می‌کند. با گفت‌وگو و رأی‌گیری، جاسوس را پیدا کنید؛ اما اگر شناسایی شد، هنوز می‌تواند با حدس کلمه برنده شود.",
+      text: "<b>📜 قوانین کوتاه</b>\nحداقل ۴ نفر وارد اتاق می‌شوند. سرور نقش‌ها را مخفیانه تقسیم می‌کند. با گفت‌وگو و رأی‌گیری، جاسوس را پیدا کنید؛ اما اگر شناسایی شد، هنوز می‌تواند با حدس کلمه برنده شود.",
       parse_mode: "HTML",
       reply_markup: botHomeKeyboard(env.MINI_APP_URL || "https://limoo-spy-game.pages.dev", isBotOwner(env, userId)),
     });
   } else if (command === "/profile") {
     await telegramApi(env, "sendMessage", {
       chat_id: message.chat.id,
-      text: "<b>👤 پروفایل مأمور</b>\\nبرای مشاهده سطح، آمار، دستاوردها و نام نمایشی، وارد مینی‌اپ شو.",
+      text: "<b>👤 پروفایل مأمور</b>\nبرای مشاهده سطح، آمار، دستاوردها و نام نمایشی، وارد مینی‌اپ شو.",
       parse_mode: "HTML",
       reply_markup: botHomeKeyboard(env.MINI_APP_URL || "https://limoo-spy-game.pages.dev", isBotOwner(env, userId)),
     });
