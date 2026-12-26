@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import type {
   ActiveMatch,
@@ -47,7 +47,7 @@ import {
   saveUserProfile,
 } from './services/storage';
 import { getTelegramContext, getTelegramInitData, registerTelegramGameAccount, triggerHaptic } from './services/telegram';
-import { createRemoteRoom, getRemoteRoom, joinRemoteRoom, leaveRemoteRoom, setRemoteReady, type RemoteRoom } from './services/roomApi';
+import { createRemoteRoom, getRemoteRoom, joinRemoteRoom, leaveRemoteRoom, setRemoteReady, startRemoteGame, getRemoteRole, getRemoteGame, submitRemoteVote, submitRemoteSpyGuess, type RemoteRoom, type RemoteGameState } from './services/roomApi';
 import { spyAudio } from './services/audio';
 import { AppShell } from './components/layout/AppShell';
 import { ToastStack } from './components/ui/Primitives';
@@ -144,6 +144,52 @@ function mapRemoteRoom(remote: RemoteRoom, profile: UserProfile, fallback?: Room
   };
 }
 
+
+function makeRemoteMatchResult(game: RemoteGameState, match: ActiveMatch, playerId: string): MatchResult | null {
+  const result = game.result;
+  if (!result) return null;
+  const isSpy = match.myAssignment.role === 'spy';
+  const won = (isSpy && result.winningTeam === 'spies') || (!isSpy && result.winningTeam === 'civilians');
+  return {
+    winningTeam: result.winningTeam,
+    reason: result.reason,
+    secretWord: result.secretWord,
+    categoryLabel: match.myAssignment.categoryLabel,
+    guessedWord: result.guessedWord || undefined,
+    spyIds: result.spyIds,
+    inspectorId: null,
+    eliminatedPlayerId: result.eliminatedPlayerId,
+    xpEarned: won ? 20 : 5,
+    scoreDelta: 0,
+    durationSeconds: Math.max(0, result.completedAt - game.startedAt),
+    questionsAsked: 0,
+    userCorrectVote: false,
+    voteTally: {
+      counts: {},
+      skipCount: 0,
+      totalVotes: game.voteCount,
+      eliminatedPlayerId: result.eliminatedPlayerId,
+      isTie: result.reason === 'tie',
+    },
+    completedAt: new Date(result.completedAt * 1000).toISOString(),
+  };
+}
+
+function createServerBackedMatch(room: RoomState, profile: UserProfile, assignment: Awaited<ReturnType<typeof getRemoteRole>>): ActiveMatch {
+  const created = defaultGameEngine.createMatch({ room, currentUserId: profile.id, timestamp: nowTimeFa() });
+  created.myAssignment = {
+    playerId: profile.id,
+    role: assignment.role,
+    secretWord: assignment.secretWord,
+    categoryLabel: assignment.categoryLabel,
+  };
+  delete created._demoSecret;
+  created.remoteGameStatus = 'discussion';
+  created.remoteVoteCount = 0;
+  created.remoteHasVoted = false;
+  return created;
+}
+
 function nowTimeFa(): string {
   return new Date().toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' });
 }
@@ -175,6 +221,7 @@ export default function App() {
   const [room, setRoom] = useState<RoomState | null>(null);
   const [match, setMatch] = useState<ActiveMatch | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const remoteResultApplied = useRef<string | null>(null);
 
   useEffect(() => {
     saveUserProfile(profile);
@@ -364,17 +411,77 @@ export default function App() {
 
   const handleStartMatch = useCallback(() => {
     if (!room) return;
-    const nextMatch = defaultGameEngine.createMatch({
-      room,
-      currentUserId: profile.id,
-      timestamp: nowTimeFa(),
-    });
+    if (room.isRemote) {
+      if (!room.players.find((player) => player.isCurrentUser)?.isHost) {
+        notify('منتظر میزبان بمان', 'به‌محض شروع مسابقه، نقش محرمانه‌ات نمایش داده می‌شود.', 'info');
+        return;
+      }
+      void (async () => {
+        try {
+          await startRemoteGame(room.code);
+          const assignment = await getRemoteRole(room.code);
+          const nextMatch = createServerBackedMatch(room, profile, assignment);
+          remoteResultApplied.current = null;
+          setMatch(nextMatch);
+          setRoom((prev) => (prev ? { ...prev, phase: 'role_reveal' } : prev));
+          triggerHaptic('medium');
+          setScreen('role_reveal');
+        } catch (error) {
+          notify('شروع مسابقه ناموفق بود', error instanceof Error ? error.message : 'خطای سرور', 'warning');
+        }
+      })();
+      return;
+    }
+    const nextMatch = defaultGameEngine.createMatch({ room, currentUserId: profile.id, timestamp: nowTimeFa() });
     setMatch(nextMatch);
     setRoom((prev) => (prev ? { ...prev, phase: 'role_reveal' } : prev));
     triggerHaptic('medium');
     setScreen('role_reveal');
-  }, [room, profile.id]);
+  }, [room, profile, notify]);
 
+
+  useEffect(() => {
+    if (!room?.isRemote || !telegramInfo.isTelegram || !match || !['role_reveal', 'gameplay', 'voting'].includes(screen)) return undefined;
+    let active = true;
+    const refresh = async () => {
+      try {
+        const remote = await getRemoteGame(room.code);
+        if (!active) return;
+        setMatch((previous) => previous?.roomCode === room.code ? {
+          ...previous,
+          remoteGameStatus: remote.status,
+          remoteVoteCount: remote.voteCount,
+          remoteHasVoted: remote.hasVoted,
+        } : previous);
+        if (remote.status === 'spy_guess' && screen === 'voting') setScreen('gameplay');
+        if (remote.status === 'finished' && remote.result && remoteResultApplied.current !== remote.id) {
+          remoteResultApplied.current = remote.id;
+          const currentMatch = match;
+          const result = makeRemoteMatchResult(remote, currentMatch, profile.id);
+          if (result) {
+            setMatch((previous) => previous?.roomCode === room.code ? { ...previous, result, remainingSeconds: 0 } : previous);
+            const won = (currentMatch.myAssignment.role === 'spy' && result.winningTeam === 'spies') ||
+              (currentMatch.myAssignment.role !== 'spy' && result.winningTeam === 'civilians');
+            setProfile((previous) => ({
+              ...previous,
+              xp: previous.xp + result.xpEarned,
+              wins: previous.wins + (won ? 1 : 0),
+              losses: previous.losses + (won ? 0 : 1),
+              spyWins: previous.spyWins + (won && currentMatch.myAssignment.role === 'spy' ? 1 : 0),
+              civilianWins: previous.civilianWins + (won && currentMatch.myAssignment.role !== 'spy' ? 1 : 0),
+            }));
+            setScreen('results');
+            spyAudio.victory();
+          }
+        }
+      } catch {
+        // Keep last known server state while reconnecting.
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 2200);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [room?.code, room?.isRemote, match?.roomCode, screen, telegramInfo.isTelegram, profile.id]);
 
   useEffect(() => {
     if (screen !== 'lobby' || !room?.isRemote || !telegramInfo.isTelegram) return undefined;
@@ -481,6 +588,10 @@ export default function App() {
   const handleAskQuestion = useCallback(
     (question: string) => {
       if (!room || !match) return;
+      if (room.isRemote) {
+        notify('گفتگوی زنده هنوز آماده نیست', 'فعلاً نقش‌دهی و رأی‌گیری آنلاین پیاده‌سازی شده؛ چت همگام‌سازی‌شده در مرحله بعد اضافه می‌شود.', 'info');
+        return;
+      }
       const targetPlayer = room.players[match.currentTargetIndex % room.players.length];
       const answerBot = targetPlayer && !targetPlayer.isCurrentUser
         ? targetPlayer
@@ -691,7 +802,14 @@ export default function App() {
 
   const handleSpyGuess = useCallback(
     (guessedWord: string) => {
-      if (!room || !match || !match._demoSecret) return;
+      if (!room || !match) return;
+      if (room.isRemote) {
+        void submitRemoteSpyGuess(room.code, guessedWord)
+          .then(() => notify('حدس ثبت شد', 'نتیجه مسابقه در حال دریافت است.', 'success'))
+          .catch((error: unknown) => notify('ثبت حدس ناموفق بود', error instanceof Error ? error.message : undefined, 'warning'));
+        return;
+      }
+      if (!match._demoSecret) return;
       const dispatched = defaultGameEngine.dispatch(match, room.players, {
         type: 'SPY_GUESS',
         actorId: profile.id,
@@ -707,12 +825,33 @@ export default function App() {
         );
       }
     },
-    [room, match, profile.id, finalizeMatch],
+    [room, match, profile.id, finalizeMatch, notify],
   );
 
   const handleSubmitVote = useCallback(
     (targetPlayerId: string | 'skip') => {
-      if (!room || !match || !match._demoSecret) return;
+      if (!room || !match) return;
+      if (room.isRemote) {
+        if (targetPlayerId === 'skip') {
+          notify('امتناع در رأی‌گیری آنلاین فعال نیست', 'یک بازیکن را انتخاب کن.', 'warning');
+          return;
+        }
+        void submitRemoteVote(room.code, targetPlayerId)
+          .then((response) => {
+            setMatch((prev) => prev ? {
+              ...prev,
+              remoteHasVoted: true,
+              remoteVoteCount: response.voteCount ?? (prev.remoteVoteCount || 0) + 1,
+              remoteGameStatus: response.nextPhase === 'spy_guess' ? 'spy_guess' : 'voting',
+            } : prev);
+            if (response.nextPhase === 'spy_guess') setScreen('gameplay');
+            notify('رأی محرمانه ثبت شد', 'تا ثبت رأی همه بازیکنان منتظر بمان.', 'success');
+          })
+          .catch((error: unknown) => notify('ثبت رأی ناموفق بود', error instanceof Error ? error.message : undefined, 'warning'));
+        spyAudio.vote();
+        return;
+      }
+      if (!match._demoSecret) return;
       spyAudio.vote();
 
       const allVotes: Record<string, string> = {
