@@ -16,6 +16,13 @@
 - Durable Object binding: `ROOMS` -> `RoomDurableObject`.
 - Secret binding: `TELEGRAM_BOT_TOKEN` is configured as a Worker secret. Never put it in Vite variables, source files, GitHub, or a chat message.
 
+## Telegram bot experience
+
+- `POST /telegram/webhook`: private-chat commands, callback buttons, Persian help/rules/profile replies, and a Mini App launch button.
+- `/start`, `/play`, `/help`, `/rules`, and `/profile` are handled by the Worker.
+- The bot menu button opens the Mini App. The Telegram chat itself uses Telegram's native message/keyboard UI; the glass interface lives inside the Mini App.
+- Configure `TELEGRAM_WEBHOOK_SECRET` as a Worker secret and register the webhook with Telegram using `scripts/setup-telegram-bot.sh`.
+
 ## Implemented API
 
 - `POST /api/auth/telegram`: verifies Telegram initData and upserts the player account.
@@ -35,4 +42,4 @@ Worker version `0.4.0` is deployed with Telegram authentication, persistent clas
 
 The Mini App branch connects lobby creation/join/readiness, starts games, retrieves private roles, sends and polls chat messages, submits votes and spy guesses, and polls for final results.
 
-This remains a development beta, not a public release. Time-based round progression, full voice-group allocation and recovery, bot webhook/commands, public matchmaking, leaderboard sync, frontend hosting, and end-to-end testing remain unfinished. Online Duel and non-classic modes are disabled. The local demo game remains separate from online rooms.
+This remains a development beta, not a public release. Time-based round progression, full voice-group allocation and recovery, public matchmaking, leaderboard sync, and end-to-end testing remain unfinished. The Pages project `limoo-spy-game` is created; its deployment workflow requires a GitHub Actions secret named `CLOUDFLARE_API_TOKEN` with Cloudflare Pages Edit permission. Online Duel and non-classic modes are disabled. The local demo game remains separate from online rooms.
