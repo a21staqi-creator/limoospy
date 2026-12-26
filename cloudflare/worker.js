@@ -905,6 +905,22 @@ async function handleSocialCallback(env,chatId,userId,data) {
     if(!page) return sendBotHome(env,chatId,false,userId);
     return botSend(env,chatId,page[0],{inline_keyboard:page[1]});
   }
+  if(action==="games") {
+    const appUrl=`${(env.MINI_APP_URL||"https://limoo-spy-game.pages.dev").replace(/\/$/,"")}/?autostart=1`;
+    return botSend(env,chatId,
+      "<b>🎮 لیمو گیم‌سنتر</b>\n<code>PLAY • CREATE • COMPETE</code>\n\n" +
+      "بازی‌ها بخش جداگانه لیمو هستند؛ گفت‌وگوهای عمومی همچنان داخل خود ربات انجام می‌شن.\n\n" +
+      "🕵️ <b>جاسوس</b> — نقش مخفی، گفت‌وگو و رأی‌گیری\n" +
+      "🎲 <b>میز بازی</b> — ساخت اتاق و دعوت از دوستان\n\n" +
+      "<i>برای شروع بازی چندنفره، دوستانت رو دعوت کن؛ این بخش جایگزین چت عمومی نیست.</i>",
+      {inline_keyboard:[
+        [{text:"🚀 ورود به گیم‌سنتر",web_app:{url:appUrl},style:"success"}],
+        [{text:"➕ ساخت بازی داخل ربات",callback_data:"game:create",style:"primary"}],
+        [{text:"📖 راهنمای بازی جاسوس",callback_data:"help"}],
+        [{text:"💬 بازگشت به گفتگو",callback_data:"social:menu:community"}],
+        [{text:"🏠 منوی اصلی",callback_data:"home"}]
+      ]});
+  }
   if(action==="quick") return socialQuickJoin(env,chatId,userId);
   if(action==="discover") return sendSocialRooms(env,chatId,userId);
   if(action==="join") return socialJoinRoom(env,chatId,userId,Number(parts[2]));
@@ -1126,7 +1142,7 @@ async function handleTelegramBotUpdate(update, env) {
     const appUrl=`${(env.MINI_APP_URL||"https://limoo-spy-game.pages.dev").replace(/\/$/,"")}/?autostart=1`;
     return botSend(env,message.chat.id,"<b>🎮 LIMOO | بازی‌ها</b>\nچت ناشناس داخل همین رباته؛ Mini App مخصوص بازی‌هاست.",{inline_keyboard:[[{text:"🚀 باز کردن Mini App بازی‌ها",web_app:{url:appUrl}}],[{text:"↩️ منوی اصلی",callback_data:"home"}]]});
   }
-  if (command === "/help") return botSend(env,message.chat.id,"<b>🆘 راهنمای LIMOO</b>\nبرای گفتگو، اتاق موضوعی انتخاب کن و پیام متنی‌ات رو همین‌جا بفرست. برای بازی‌ها از بخش جداگانه Mini App استفاده کن.",{inline_keyboard:[[{text:"💬 انتخاب اتاق",callback_data:"social:discover"}],[{text:"🎮 بازی‌ها",callback_data:"social:games"}]]});
+  if (command === "/help") return botSend(env,message.chat.id,"<b>🆘 مرکز راهنمای LIMOO</b>\n\n💬 گفتگو: یک جمع موضوعی عمومی انتخاب کن؛ پیام‌ها فقط برای اعضای همان جمع نمایش داده می‌شن.\n🪪 پروفایل: نام مستعار، آواتار و علایقت رو تنظیم کن.\n🛡️ امنیت: گزارش، مسدودسازی و بی‌صداکردن در دسترسه.\n🎮 بازی: از گیم‌سنتر وارد بازی جاسوس شو.\n\n<i>ربات افراد ناشناس رو به گفتگوی خصوصی یک‌به‌یک وصل نمی‌کنه.</i>",{inline_keyboard:[[{text:"🪩 کشف جمع‌ها",callback_data:"social:discover"}],[{text:"🪪 پروفایل",callback_data:"profile"}],[{text:"🛡️ امنیت",callback_data:"social:privacy"}],[{text:"🎮 گیم‌سنتر",callback_data:"social:games"}],[{text:"🏠 خانه",callback_data:"home"}]]});
   if (command === "/rules") return handleSocialCallback(env,message.chat.id,userId,"social:rules");
 
   // Existing Spy game commands remain available; the game stays secondary to bot-native chat.
