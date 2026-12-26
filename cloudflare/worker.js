@@ -624,7 +624,7 @@ async function handleSocialText(env,message,userId,text) {
   await env.LIMOO_SPY_DB.prepare("UPDATE social_memberships SET last_message_at=? WHERE room_id=? AND telegram_id=?").bind(now,active.room_id,String(userId)).run();
   const recipients=await env.LIMOO_SPY_DB.prepare("SELECT m.telegram_id FROM social_memberships m WHERE m.room_id=? AND m.status='active' AND m.telegram_id<>? AND m.muted_until<? AND NOT EXISTS (SELECT 1 FROM social_blocks b WHERE b.blocker_telegram_id=m.telegram_id AND b.blocked_telegram_id=?) AND NOT EXISTS (SELECT 1 FROM social_blocks b WHERE b.blocker_telegram_id=? AND b.blocked_telegram_id=m.telegram_id)").bind(active.room_id,String(userId),now,String(userId),String(userId)).all();
   const markup={inline_keyboard:[[{text:"🚩 گزارش پیام",callback_data:`social:report:${id}`},{text:"⛔ مسدودکردن فرستنده",callback_data:`social:block:${userId}`}]]};
-  await Promise.all((recipients.results||[]).map(r=>botSend(env,r.telegram_id,`<b>${escapeHtml(account.display_name)}</b> · <i>${escapeHtml(active.title)}</i>\n${escapeHtml(clean)}`,markup)));
+  for (const recipient of (recipients.results||[])) { await botSend(env,recipient.telegram_id,"<b>"+escapeHtml(account.display_name)+"</b> · <i>"+escapeHtml(active.title)+"</i>\n"+escapeHtml(clean),markup); }
   return botSend(env,message.chat.id,"پیامت به اعضای فعال اتاق ارسال شد.",{inline_keyboard:[
     [{text:"🚪 خروج",callback_data:"social:leave"},{text:"🔕 بی‌صدا",callback_data:"social:mute"}],
     [{text:"🪩 اتاق‌ها",callback_data:"social:discover"}],
