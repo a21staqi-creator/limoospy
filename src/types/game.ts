@@ -238,6 +238,7 @@ export interface ToastItem {
 
 export interface TelegramContextInfo {
   isTelegram: boolean;
+  telegramUserId: string | null;
   platform: string;
   colorScheme: 'dark' | 'light';
   safeTop: number;
